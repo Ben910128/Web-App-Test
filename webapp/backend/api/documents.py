@@ -6,6 +6,8 @@ from fastapi import APIRouter, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from config import settings
+from word_config.field_map import FIELD_MAP
+from word_config.headings import HEADING_KEYWORDS
 from services.campaign_service import (
     create_campaign_directory,
     list_user_campaigns,
@@ -17,15 +19,9 @@ from services.session_manager import (
     save_draft,
     update_stage,
 )
-from services.word_parser import split_by_headings
+from services.word_parser import extract_all_fields, split_by_headings
 
 router = APIRouter(prefix="/api/documents")
-
-# Heading keywords for section detection. ⚠ Placeholder — confirm with business.
-HEADING_KEYWORDS = ["业务逻辑", "目标人群", "活动规则", "数据要求"]
-
-# Field map: {name: (section, table_idx, row_idx, col_idx)}. ⚠ Placeholder — confirm with business.
-FIELD_MAP: dict = {}
 
 
 def _sessions_dir() -> Path:
@@ -58,19 +54,18 @@ async def upload_document(
 
     try:
         sections, doc = split_by_headings(str(tmp_path), HEADING_KEYWORDS)
+        fields, parse_errors = extract_all_fields(doc, sections, FIELD_MAP)
     finally:
         tmp_path.unlink(missing_ok=True)
 
-    # Store raw sections as text summary for display
     sections_summary = {k: f"{len(v)} table(s)" for k, v in sections.items()}
 
     sid = create_session(employee_id, sessions_dir=_sessions_dir())
 
-    # Save docx content and parsed summary to draft
     draft = {
-        "fields": {},
+        "fields": fields,
         "sections_summary": sections_summary,
-        "parse_errors": [],
+        "parse_errors": parse_errors,
         "filename": file.filename,
     }
     save_draft(sid, draft, sessions_dir=_sessions_dir())
@@ -79,8 +74,8 @@ async def upload_document(
         "session_id": sid,
         "employee_id": employee_id,
         "sections": sections_summary,
-        "fields": {},
-        "parse_errors": [],
+        "fields": fields,
+        "parse_errors": parse_errors,
     }
 
 
