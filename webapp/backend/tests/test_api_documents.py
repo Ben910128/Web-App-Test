@@ -83,13 +83,14 @@ def test_confirm_parsed(client, sample_docx_bytes, tmp_path):
     assert "campaign_id" in body
 
 
-def test_confirm_saves_original_docx_to_doc_folder(client, sample_docx_bytes, monkeypatch):
+def test_confirm_saves_docx_with_original_filename(client, sample_docx_bytes, monkeypatch):
     import os
     workspace = os.environ.get("WORKSPACE_DIR", "data")
+    uploaded_name = "活动需求_v2.docx"
 
     upload = client.post(
         "/api/documents/upload",
-        files={"file": ("original.docx", sample_docx_bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+        files={"file": (uploaded_name, sample_docx_bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
         data={"employee_id": "EMP001"},
     )
     assert upload.status_code == 200
@@ -99,9 +100,11 @@ def test_confirm_saves_original_docx_to_doc_folder(client, sample_docx_bytes, mo
     assert confirm.status_code == 200
     campaign_id = confirm.json()["campaign_id"]
 
-    docx_path = Path(workspace) / campaign_id / "Doc" / "original.docx"
-    assert docx_path.exists(), f"original.docx not found at {docx_path}"
+    # Must keep the original filename, not rename to original.docx
+    docx_path = Path(workspace) / campaign_id / "Doc" / uploaded_name
+    assert docx_path.exists(), f"Expected {uploaded_name} in Doc/, not found"
     assert docx_path.stat().st_size > 0
+    assert not (Path(workspace) / campaign_id / "Doc" / "original.docx").exists()
 
 
 def test_confirm_saves_parsed_json_to_doc_folder(client, sample_docx_bytes, monkeypatch):
