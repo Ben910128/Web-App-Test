@@ -62,6 +62,9 @@ async def upload_document(
 
     sid = create_session(employee_id, sessions_dir=_sessions_dir())
 
+    # Persist original .docx in session dir so confirm can copy it to Doc/
+    (_sessions_dir() / sid / "original.docx").write_bytes(content)
+
     draft = {
         "fields": fields,
         "sections_summary": sections_summary,
@@ -120,8 +123,15 @@ def confirm_parsed(session_id: str):
         prompts_version=settings.prompts_version,
     )
 
-    # Write parsed.json to Doc/
     draft = session.get("draft", {})
+
+    # Copy original .docx to Doc/original.docx
+    src_docx = _sessions_dir() / session_id / "original.docx"
+    if src_docx.exists():
+        import shutil
+        shutil.copy2(src_docx, campaign_dir / "Doc" / "original.docx")
+
+    # Write parsed.json to Doc/
     parsed_data = {
         "campaign_id": campaign_id,
         "employee_id": employee_id,

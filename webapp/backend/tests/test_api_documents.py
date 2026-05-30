@@ -81,3 +81,43 @@ def test_confirm_parsed(client, sample_docx_bytes, tmp_path):
     assert resp.status_code == 200
     body = resp.json()
     assert "campaign_id" in body
+
+
+def test_confirm_saves_original_docx_to_doc_folder(client, sample_docx_bytes, monkeypatch):
+    import os
+    workspace = os.environ.get("WORKSPACE_DIR", "data")
+
+    upload = client.post(
+        "/api/documents/upload",
+        files={"file": ("original.docx", sample_docx_bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+        data={"employee_id": "EMP001"},
+    )
+    assert upload.status_code == 200
+    sid = upload.json()["session_id"]
+
+    confirm = client.post(f"/api/documents/sessions/{sid}/confirm")
+    assert confirm.status_code == 200
+    campaign_id = confirm.json()["campaign_id"]
+
+    docx_path = Path(workspace) / campaign_id / "Doc" / "original.docx"
+    assert docx_path.exists(), f"original.docx not found at {docx_path}"
+    assert docx_path.stat().st_size > 0
+
+
+def test_confirm_saves_parsed_json_to_doc_folder(client, sample_docx_bytes, monkeypatch):
+    import os
+    workspace = os.environ.get("WORKSPACE_DIR", "data")
+
+    upload = client.post(
+        "/api/documents/upload",
+        files={"file": ("test.docx", sample_docx_bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+        data={"employee_id": "EMP001"},
+    )
+    sid = upload.json()["session_id"]
+    confirm = client.post(f"/api/documents/sessions/{sid}/confirm")
+    campaign_id = confirm.json()["campaign_id"]
+
+    parsed_path = Path(workspace) / campaign_id / "Doc" / "parsed.json"
+    assert parsed_path.exists()
+    data = json.loads(parsed_path.read_text())
+    assert data["campaign_id"] == campaign_id
