@@ -66,7 +66,7 @@ export default function ReviewPage() {
     setConfirming(true);
     try {
       await confirmParsed(sessionId);
-      navigate("/tasks");
+      navigate(`/analysis/${sessionId}`);
     } catch {
       setError("Confirm failed. Please try again.");
     } finally {

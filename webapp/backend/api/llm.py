@@ -1,39 +1,54 @@
-# api/llm.py
+import re
 from pathlib import Path
-from fastapi import APIRouter, HTTPException
+
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+
+from api.deps import get_current_employee_id
 from config import settings
 from services.llm_service import chat
-from services.session_manager import get_session, append_chat, save_pseudocode, update_stage
+from services.session_manager import append_chat, get_session, save_pseudocode, update_stage
 
 router = APIRouter(prefix="/api/llm")
 
-def _sessions_dir():
+
+def _sessions_dir() -> Path:
     base = Path(settings.workspace_dir) if settings.workspace_dir else Path("data")
     return base / "sessions"
 
-class ConfirmRequest(BaseModel):
-    confirmed: bool = True
 
-class PseudocodeRequest(BaseModel):
-    content: str
-
-class SuggestTablesRequest(BaseModel):
-    confirmed_tables: list[str] = []
-
-@router.post("/sessions/{session_id}/summarize")
-def summarize_logic(session_id: str):
+def _get_owned_session(session_id: str, employee_id: str) -> dict:
+    """Fetch session and verify the caller owns it."""
     try:
         session = get_session(session_id, sessions_dir=_sessions_dir())
     except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Session not found")
+    if session.get("employee_id") != employee_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    return session
 
+
+class PseudocodeRequest(BaseModel):
+    content: str
+
+
+class SuggestTablesRequest(BaseModel):
+    confirmed_tables: list[str] = []
+
+
+@router.post("/sessions/{session_id}/summarize")
+def summarize_logic(
+    session_id: str,
+    employee_id: str = Depends(get_current_employee_id),
+):
+    session = _get_owned_session(session_id, employee_id)
     draft = session.get("draft", {})
     fields_summary = str(draft.get("fields", {}))[:2000]
 
-    messages = [
-        {"role": "user", "content": f"Please summarize the business logic from these campaign fields:\n\n{fields_summary}\n\nProvide a concise summary of what this campaign does."}
-    ]
+    messages = [{"role": "user", "content": (
+        f"Please summarize the business logic from these campaign fields:\n\n{fields_summary}\n\n"
+        "Provide a concise summary of what this campaign does."
+    )}]
 
     try:
         response = chat(
@@ -49,25 +64,28 @@ def summarize_logic(session_id: str):
 
 
 @router.post("/sessions/{session_id}/suggest-tables")
-def suggest_tables(session_id: str):
-    try:
-        session = get_session(session_id, sessions_dir=_sessions_dir())
-    except FileNotFoundError:
-        raise HTTPException(status_code=404, detail="Session not found")
+def suggest_tables(
+    session_id: str,
+    employee_id: str = Depends(get_current_employee_id),
+):
+    session = _get_owned_session(session_id, employee_id)
 
     from services.dict_service import search_tables
     try:
         all_tables = search_tables("")
-        tables_context = "\n".join(f"- {t['table_name']}: {t.get('description','')}" for t in all_tables[:20])
+        tables_context = "\n".join(
+            f"- {t['table_name']}: {t.get('description', '')}" for t in all_tables[:20]
+        )
     except Exception:
         tables_context = "Data dictionary not loaded."
 
     draft = session.get("draft", {})
     fields_summary = str(draft.get("fields", {}))[:1000]
 
-    messages = session.get("chat_history", [])[-4:] + [
-        {"role": "user", "content": f"Based on the campaign fields:\n{fields_summary}\n\nAvailable tables:\n{tables_context}\n\nWhich tables are needed? List them."}
-    ]
+    messages = session.get("chat_history", [])[-4:] + [{"role": "user", "content": (
+        f"Based on the campaign fields:\n{fields_summary}\n\n"
+        f"Available tables:\n{tables_context}\n\nWhich tables are needed? List them."
+    )}]
 
     try:
         response = chat(
@@ -83,11 +101,12 @@ def suggest_tables(session_id: str):
 
 
 @router.post("/sessions/{session_id}/generate-pseudocode")
-def generate_pseudocode(session_id: str, req: SuggestTablesRequest):
-    try:
-        session = get_session(session_id, sessions_dir=_sessions_dir())
-    except FileNotFoundError:
-        raise HTTPException(status_code=404, detail="Session not found")
+def generate_pseudocode(
+    session_id: str,
+    req: SuggestTablesRequest,
+    employee_id: str = Depends(get_current_employee_id),
+):
+    session = _get_owned_session(session_id, employee_id)
 
     from services.dict_service import get_columns_for_tables
     columns_context = ""
@@ -95,7 +114,7 @@ def generate_pseudocode(session_id: str, req: SuggestTablesRequest):
         try:
             cols = get_columns_for_tables(req.confirmed_tables)
             columns_context = "\n".join(
-                f"  {c['table_name']}.{c['column_name']}: {c.get('description','')} [{c.get('data_type','')}]"
+                f"  {c['table_name']}.{c['column_name']}: {c.get('description', '')} [{c.get('data_type', '')}]"
                 for c in cols[:50]
             )
         except Exception:
@@ -111,10 +130,11 @@ def generate_pseudocode(session_id: str, req: SuggestTablesRequest):
         "- Filter conditions with enum values\n- Aggregations\n- NULL handling\n"
         "- Output field names\nBe field-level precise."
     )
-
-    messages = chat_history + [
-        {"role": "user", "content": f"Campaign fields:\n{fields_summary}\n\nSelected tables:\n{', '.join(req.confirmed_tables)}\n\nColumn details:\n{columns_context}\n\nGenerate pseudocode."}
-    ]
+    messages = chat_history + [{"role": "user", "content": (
+        f"Campaign fields:\n{fields_summary}\n\n"
+        f"Selected tables:\n{', '.join(req.confirmed_tables)}\n\n"
+        f"Column details:\n{columns_context}\n\nGenerate pseudocode."
+    )}]
 
     try:
         response = chat(
@@ -131,12 +151,12 @@ def generate_pseudocode(session_id: str, req: SuggestTablesRequest):
 
 
 @router.post("/sessions/{session_id}/pseudocode")
-def save_confirmed_pseudocode(session_id: str, req: PseudocodeRequest):
-    try:
-        get_session(session_id, sessions_dir=_sessions_dir())
-    except FileNotFoundError:
-        raise HTTPException(status_code=404, detail="Session not found")
-
+def save_confirmed_pseudocode(
+    session_id: str,
+    req: PseudocodeRequest,
+    employee_id: str = Depends(get_current_employee_id),
+):
+    _get_owned_session(session_id, employee_id)
     save_pseudocode(session_id, req.content, sessions_dir=_sessions_dir())
     update_stage(session_id, "structure", sessions_dir=_sessions_dir())
     return {"session_id": session_id, "saved": True}

@@ -19,3 +19,22 @@ export interface UploadResponse {
   fields: Record<string, ParsedField>;
   parse_errors: { field: string; reason: string }[];
 }
+
+export interface TableInfo {
+  table_name: string;
+  description: string;
+  partition_type?: string;
+  is_active?: boolean;
+}
+
+export interface NotebookFile {
+  name: string;  // e.g. "11_stg_customer.ipynb"
+  layer: "stg" | "int" | "mart" | "analysis";
+}
+
+export const LAYER_PREFIX: Record<NotebookFile["layer"], string> = {
+  stg: "stg_",
+  int: "int_",
+  mart: "mart_",
+  analysis: "",
+};
