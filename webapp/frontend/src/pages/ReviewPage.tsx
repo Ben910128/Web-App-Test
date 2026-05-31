@@ -55,6 +55,7 @@ export default function ReviewPage() {
         setFields(data.fields ?? {});
         setSections(data.sections_summary ?? {});
         setParseErrors(data.parse_errors ?? []);
+        if (data.session_id) setSessionId(data.session_id);
 
         // 2. Fetch docx and convert to HTML preview
         const docxUrl = getCampaignDocxUrl(campaignId);
@@ -205,7 +206,7 @@ export default function ReviewPage() {
               </span>
             )}
 
-            {/* Existing campaign: save edits button */}
+            {/* Existing campaign: save edits */}
             {!isNew && correctedCount > 0 && (
               <button
                 className="btn btn-outline btn-sm"
@@ -213,13 +214,13 @@ export default function ReviewPage() {
                 disabled={saving}
                 style={{ gap: 5 }}
               >
-                {saving ? (
-                  <><span className="spinner" style={{ width: 12, height: 12 }} />保存中</>
-                ) : "保存修改"}
+                {saving
+                  ? <><span className="spinner" style={{ width: 12, height: 12 }} />保存中</>
+                  : "保存修改"}
               </button>
             )}
 
-            {/* New campaign: confirm to proceed */}
+            {/* New campaign: confirm (creates campaign dir) then go to analysis */}
             {isNew && canConfirm && (
               <button
                 className="btn btn-primary btn-sm"
@@ -227,9 +228,20 @@ export default function ReviewPage() {
                 disabled={confirming}
                 style={{ gap: 5 }}
               >
-                {confirming ? (
-                  <><span className="spinner" style={{ width: 12, height: 12 }} />确认中</>
-                ) : "确认进入分析 →"}
+                {confirming
+                  ? <><span className="spinner" style={{ width: 12, height: 12 }} />确认中</>
+                  : "确认入库 →"}
+              </button>
+            )}
+
+            {/* Both new (after confirm) and existing: go to analysis */}
+            {!isNew && sessionId && (
+              <button
+                className="btn btn-primary btn-sm"
+                onClick={() => navigate(`/analysis/${sessionId}`)}
+                style={{ gap: 5 }}
+              >
+                进入逻辑分析 →
               </button>
             )}
           </div>

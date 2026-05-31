@@ -162,6 +162,12 @@ def confirm_parsed(session_id: str):
 
     update_stage(session_id, "reviewing", sessions_dir=_sessions_dir())
 
+    # Persist session_id in metadata.json so the review page can resume analysis
+    meta["session_id"] = session_id
+    (campaign_dir / "metadata.json").write_text(
+        json.dumps(meta, ensure_ascii=False, indent=2)
+    )
+
     return {
         "campaign_id": campaign_id,
         "campaign_dir": str(campaign_dir),
@@ -239,12 +245,19 @@ def get_campaign_parsed(
     campaign_id: str,
     employee_id: str = Depends(get_current_employee_id),
 ):
-    """Return parsed.json for an existing campaign (checks Prg/ then Doc/)."""
+    """Return parsed.json plus session_id from metadata for an existing campaign."""
     campaign_dir = _resolve_campaign(campaign_id, employee_id)
     parsed_path = _find_parsed_json(campaign_dir)
     if parsed_path is None:
         raise HTTPException(status_code=404, detail="parsed.json not found")
-    return json.loads(parsed_path.read_text(encoding="utf-8"))
+    data = json.loads(parsed_path.read_text(encoding="utf-8"))
+    # Attach session_id so the frontend can navigate to the analysis page
+    try:
+        meta = json.loads((campaign_dir / "metadata.json").read_text())
+        data["session_id"] = meta.get("session_id", "")
+    except (OSError, json.JSONDecodeError):
+        data["session_id"] = ""
+    return data
 
 
 @router.get("/campaigns/{campaign_id}/docx")
