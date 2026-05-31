@@ -63,6 +63,17 @@ async def upload_document(
     finally:
         tmp_path.unlink(missing_ok=True)
 
+    # Fill in empty entries for every known FIELD_MAP key that wasn't extracted,
+    # so the review form always shows the complete list of fields.
+    for field_name in FIELD_MAP:
+        if field_name not in fields:
+            fields[field_name] = {
+                "field_type": "text",
+                "original_value": None,
+                "confirmed_value": None,
+                "is_corrected": False,
+            }
+
     sections_summary = {k: f"{len(v)} table(s)" for k, v in sections.items()}
 
     sid = create_session(employee_id, sessions_dir=_sessions_dir())

@@ -342,11 +342,6 @@ export default function ReviewPage() {
               </div>
             )}
 
-            {(loadState === "loaded" || loadState === "error") && fieldEntries.length === 0 && (
-              <p style={{ fontSize: 13.5, color: "var(--text-muted)" }}>
-                未提取到结构化字段，请检查文档格式
-              </p>
-            )}
 
             {loadState === "loaded" && fieldEntries.length > 0 && (
               <div className="animate-fade-in">
@@ -362,6 +357,12 @@ export default function ReviewPage() {
                       </p>
                     ))}
                   </div>
+                )}
+
+                {fieldEntries.length === 0 && (
+                  <p style={{ fontSize: 13.5, color: "var(--text-muted)", marginBottom: 12 }}>
+                    未从文档中提取到字段值，请手动填写下方表单
+                  </p>
                 )}
 
                 {Object.keys(sections).length > 0 && (
