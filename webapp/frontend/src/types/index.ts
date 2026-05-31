@@ -12,12 +12,18 @@ export interface ParsedField {
   is_corrected: boolean;
 }
 
+export type RichTextBlock =
+  | { type: "paragraph"; content: string }
+  | { type: "list";      content: { level: number; text: string }[] }
+  | { type: "table";     content: string[][] };
+
 export interface UploadResponse {
   session_id: string;
   employee_id: string;
   sections: Record<string, string>;
   fields: Record<string, ParsedField>;
   parse_errors: { field: string; reason: string }[];
+  rich_text: Record<string, RichTextBlock[]>;
 }
 
 export interface TableInfo {

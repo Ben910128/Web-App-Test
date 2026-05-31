@@ -12,13 +12,8 @@ import {
   uploadDocument,
 } from "../api/documents";
 import { useAuthStore } from "../store/authStore";
-import type { ParsedField, UploadResponse } from "../types";
+import type { ParsedField, RichTextBlock, UploadResponse } from "../types";
 
-const FIELD_TYPE_LABEL: Record<string, string> = {
-  checkbox: "✓ 复选框",
-  dropdown: "▾ 下拉",
-  text: "Aa 文本",
-};
 
 type LoadState = "empty" | "loading" | "loaded" | "error";
 
@@ -33,7 +28,7 @@ export default function ReviewPage() {
   const [docFilename, setDocFilename] = useState("");
   const [sessionId, setSessionId] = useState("");
   const [fields, setFields] = useState<Record<string, ParsedField>>({});
-  const [sections, setSections] = useState<Record<string, string>>({});
+  const [richText, setRichText] = useState<Record<string, RichTextBlock[]>>({});
   const [parseErrors, setParseErrors] = useState<{ field: string; reason: string }[]>([]);
   const [loadState, setLoadState] = useState<LoadState>(isNew ? "empty" : "loading");
   const [confirming, setConfirming] = useState(false);
@@ -53,7 +48,7 @@ export default function ReviewPage() {
         const parsedRes = await getCampaignParsed(campaignId);
         const data = parsedRes.data as any;
         setFields(data.fields ?? {});
-        setSections(data.sections_summary ?? {});
+        setRichText((data as any).rich_text ?? {});
         setParseErrors(data.parse_errors ?? []);
         if (data.session_id) setSessionId(data.session_id);
 
@@ -101,7 +96,7 @@ export default function ReviewPage() {
       const data: UploadResponse = res.data;
       setSessionId(data.session_id);
       setFields(data.fields);
-      setSections(data.sections);
+      setRichText(data.rich_text ?? {});
       setParseErrors(data.parse_errors);
       setLoadState("loaded");
     } catch {
@@ -342,94 +337,162 @@ export default function ReviewPage() {
             )}
           </div>
 
-          {/* Right: Fields editor */}
-          <div style={{ width: "50%", overflowY: "auto", padding: "24px", background: "var(--bg)" }}>
+          {/* Right: All parsed elements */}
+          <div style={{ width: "50%", overflowY: "auto", padding: "20px 20px 32px", background: "var(--bg-elevated)" }}>
             {loadState === "loading" && (
-              <div style={{ color: "var(--text-muted)", fontSize: 13.5 }}>加载字段中…</div>
+              <div style={{ color: "var(--text-muted)", fontSize: 13.5 }}>加载中…</div>
             )}
-
             {loadState === "empty" && (
               <div style={{ color: "var(--text-muted)", fontSize: 13.5, paddingTop: 16 }}>
-                上传文档后，系统将自动提取结构化字段
+                上传文档后，系统将自动提取所有字段和业务规则
               </div>
             )}
 
-
-            {loadState === "loaded" && fieldEntries.length > 0 && (
+            {loadState === "loaded" && (
               <div className="animate-fade-in">
+                {/* Parse warnings */}
                 {parseErrors.length > 0 && (
                   <div style={{
-                    marginBottom: 10, padding: "8px 10px",
-                    background: "#FEFCE8", border: "1px solid #FEF08A", borderRadius: 10, fontSize: 13,
+                    marginBottom: 16, padding: "8px 10px",
+                    background: "#FEFCE8", border: "1px solid #FEF08A", borderRadius: 8, fontSize: 12,
                   }}>
-                    <p style={{ fontWeight: 600, color: "#A16207", margin: "0 0 6px", fontSize: 12 }}>⚠ 解析警告</p>
+                    <p style={{ fontWeight: 600, color: "#A16207", margin: "0 0 4px" }}>⚠ 解析警告</p>
                     {parseErrors.map((e) => (
-                      <p key={e.field} style={{ color: "#92400E", margin: "2px 0", fontSize: 12 }}>
-                        · {e.field}: {e.reason}
-                      </p>
+                      <p key={e.field} style={{ color: "#92400E", margin: "2px 0" }}>· {e.field}: {e.reason}</p>
                     ))}
                   </div>
                 )}
 
-                {fieldEntries.length === 0 && (
-                  <p style={{ fontSize: 13.5, color: "var(--text-muted)", marginBottom: 12 }}>
-                    未从文档中提取到字段值，请手动填写下方表单
-                  </p>
+                {/* Structured fields — 2-column floating-label grid */}
+                {fieldEntries.length > 0 && (
+                  <>
+                    <p className="label-xs" style={{ marginBottom: 14 }}>结构化字段</p>
+                    <div style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      gap: "18px 16px",
+                      marginBottom: 28,
+                    }}>
+                      {fieldEntries.map(([name, field]) => {
+                        const val = String(field.confirmed_value ?? "");
+                        // Long text or campaign_name → full width; short/checkbox/dropdown → half
+                        const isWide = field.field_type === "text" && (val.length > 18 || name === "campaign_name");
+                        const borderColor = field.is_corrected ? "#FCD34D" : "var(--border-strong)";
+                        return (
+                          <div
+                            key={name}
+                            style={{
+                              gridColumn: isWide ? "1 / -1" : undefined,
+                              position: "relative",
+                              border: `1px solid ${borderColor}`,
+                              borderRadius: 8,
+                              padding: "10px 12px 8px",
+                              background: "var(--bg-elevated)",
+                              transition: "border-color 150ms",
+                            }}
+                          >
+                            {/* Floating label on border */}
+                            <span style={{
+                              position: "absolute",
+                              top: -9,
+                              left: 10,
+                              background: "var(--bg-elevated)",
+                              padding: "0 4px",
+                              fontSize: 11.5,
+                              fontWeight: 500,
+                              color: field.is_corrected ? "var(--amber-600)" : "var(--text-secondary)",
+                              lineHeight: 1,
+                              fontFamily: "var(--font-mono)",
+                              whiteSpace: "nowrap",
+                            }}>
+                              {name}
+                            </span>
+                            <input
+                              style={{
+                                border: "none", outline: "none",
+                                width: "100%", background: "transparent",
+                                fontSize: 13.5, color: "var(--text-primary)",
+                                padding: 0, fontFamily: "var(--font-ui)",
+                              }}
+                              value={val}
+                              onChange={(e) => handleFieldChange(name, e.target.value)}
+                              placeholder="（空）"
+                              onFocus={(e) => {
+                                (e.target.closest("[data-field]") as HTMLElement | null)?.style &&
+                                ((e.target.parentElement as HTMLElement).style.borderColor = "var(--accent)");
+                              }}
+                              onBlur={(e) => {
+                                (e.target.parentElement as HTMLElement).style.borderColor = borderColor;
+                              }}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
                 )}
 
-                {Object.keys(sections).length > 0 && (
-                  <div style={{ marginBottom: 12 }}>
-                    <p className="label-xs" style={{ marginBottom: 6 }}>识别分区</p>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                      {Object.entries(sections).map(([key, val]) => (
-                        <span key={key} className="badge badge-muted" style={{ fontFamily: "var(--font-mono)", fontSize: 11 }}>
-                          {key} · {val}
-                        </span>
-                      ))}
+                {/* Rich text sections — business rules, output requirements */}
+                {Object.entries(richText).map(([section, blocks]) => (
+                  <div key={section} style={{ marginBottom: 24 }}>
+                    <p className="label-xs" style={{ marginBottom: 12 }}>{section}</p>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                      {blocks.map((block, i) => {
+                        if (block.type === "paragraph") return (
+                          <p key={i} style={{
+                            fontSize: 13.5, color: "var(--text-primary)", lineHeight: 1.7,
+                            margin: 0, padding: "10px 14px",
+                            background: "var(--bg)", borderRadius: 7,
+                            border: "1px solid var(--border)",
+                          }}>
+                            {block.content}
+                          </p>
+                        );
+                        if (block.type === "list") return (
+                          <div key={i} style={{
+                            padding: "10px 14px", background: "var(--bg)",
+                            borderRadius: 7, border: "1px solid var(--border)",
+                          }}>
+                            <ul style={{ margin: 0, padding: "0 0 0 18px" }}>
+                              {block.content.map((item, j) => (
+                                <li key={j} style={{
+                                  fontSize: 13.5, color: "var(--text-primary)", lineHeight: 1.7,
+                                  marginLeft: item.level * 14,
+                                }}>
+                                  {item.text}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        );
+                        if (block.type === "table") return (
+                          <div key={i} style={{ overflowX: "auto", borderRadius: 7, border: "1px solid var(--border)" }}>
+                            <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 13 }}>
+                              <tbody>
+                                {block.content.map((row, r) => (
+                                  <tr key={r}>
+                                    {row.map((cell, c) => (
+                                      <td key={c} style={{
+                                        padding: "7px 12px",
+                                        border: "1px solid var(--border)",
+                                        color: "var(--text-primary)",
+                                        background: r === 0 ? "var(--bg-subtle)" : "transparent",
+                                        fontWeight: r === 0 ? 600 : 400,
+                                      }}>
+                                        {cell}
+                                      </td>
+                                    ))}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        );
+                        return null;
+                      })}
                     </div>
                   </div>
-                )}
-
-                <div style={{ marginBottom: 6, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                  <p className="label-xs">字段列表</p>
-                  {correctedCount > 0 && (
-                    <span style={{ fontSize: 12, color: "var(--amber-600)" }}>{correctedCount} 处待保存</span>
-                  )}
-                </div>
-
-                <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-                  {fieldEntries.map(([name, field], i) => (
-                    <div
-                      key={name}
-                      className={`card animate-fade-up stagger-${Math.min(i + 1, 5)}`}
-                      style={{
-                        padding: "7px 10px",
-                        border: field.is_corrected ? "1px solid #FDE68A" : "1px solid var(--border)",
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
-                        <span style={{ fontSize: 12.5, fontWeight: 500, color: "var(--text-secondary)", fontFamily: "var(--font-mono)" }}>
-                          {name}
-                        </span>
-                        <span style={{
-                          fontSize: 10, padding: "1px 5px", borderRadius: 99,
-                          background: field.is_corrected ? "#FEF9C3" : "var(--bg-subtle)",
-                          color: field.is_corrected ? "#A16207" : "var(--text-muted)",
-                        }}>
-                          {field.is_corrected ? "已修改" : (FIELD_TYPE_LABEL[field.field_type] ?? field.field_type)}
-                        </span>
-                      </div>
-                      <input
-                        className="input input-sm"
-                        style={{ background: "var(--bg)", padding: "4px 8px", fontSize: 12.5 }}
-                        value={String(field.confirmed_value ?? "")}
-                        onChange={(e) => handleFieldChange(name, e.target.value)}
-                        placeholder="（空）"
-                      />
-                    </div>
-                  ))}
-                </div>
-
+                ))}
               </div>
             )}
           </div>

@@ -110,6 +110,7 @@ async def upload_document(
         "sections": sections_summary,
         "fields": fields,
         "parse_errors": parse_errors,
+        "rich_text": rich_text,
     }
 
 
