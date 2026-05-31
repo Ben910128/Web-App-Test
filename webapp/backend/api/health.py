@@ -12,9 +12,13 @@ def _ping_llm() -> bool:
     if not settings.llm_api_url:
         return False
     try:
-        import httpx
-        resp = httpx.get(settings.llm_api_url.replace("/chat/completions", "/models"),
-                         timeout=3.0, headers={"Authorization": f"Bearer {settings.llm_api_key}"})
+        import requests
+        resp = requests.post(
+            settings.llm_api_url,
+            json={"model": "deepseek-chat", "messages": [{"role": "user", "content": "hi"}], "max_tokens": 1},
+            headers={"Authorization": f"Bearer {settings.llm_api_key}", "Content-Type": "application/json"},
+            timeout=5.0,
+        )
         return resp.status_code < 500
     except Exception:
         return False

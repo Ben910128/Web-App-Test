@@ -12,54 +12,57 @@ const STAGE_DOT: Record<string, string> = {
   done:      "#22C55E",
 };
 
-
 function CampaignDot({ stage }: { stage: string }) {
   return (
-    <span
-      style={{
-        width: 7, height: 7, borderRadius: "50%", flexShrink: 0,
-        background: STAGE_DOT[stage] ?? "#BAB3A9",
-        display: "inline-block",
-      }}
-    />
+    <span style={{
+      width: 7, height: 7, borderRadius: "50%", flexShrink: 0,
+      background: STAGE_DOT[stage] ?? "#BAB3A9",
+      display: "inline-block",
+    }} />
   );
 }
 
-function Logo() {
+function Logo({ collapsed }: { collapsed: boolean }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "20px 16px 16px" }}>
+    <div style={{
+      display: "flex", alignItems: "center",
+      gap: collapsed ? 0 : 10,
+      padding: collapsed ? "18px 0 14px" : "18px 16px 14px",
+      justifyContent: collapsed ? "center" : "flex-start",
+      transition: "padding 220ms",
+    }}>
       <div style={{
-        width: 32, height: 32, borderRadius: 8,
+        width: 32, height: 32, borderRadius: 8, flexShrink: 0,
         background: "linear-gradient(135deg, #D97706 0%, #B45309 100%)",
         display: "flex", alignItems: "center", justifyContent: "center",
-        flexShrink: 0,
       }}>
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
           <path d="M3 12V6l5-3 5 3v6l-5 3-5-3Z" stroke="white" strokeWidth="1.4" strokeLinejoin="round"/>
           <path d="M8 3v12M3 6l5 3 5-3" stroke="white" strokeWidth="1.4" strokeLinejoin="round"/>
         </svg>
       </div>
-      <div>
-        <div style={{ fontFamily: "var(--font-display)", fontSize: 18, fontWeight: 500, color: "#E8E2DA", lineHeight: 1.2 }}>
-          AI Camp
+      {!collapsed && (
+        <div style={{ overflow: "hidden" }}>
+          <div style={{ fontFamily: "var(--font-display)", fontSize: 18, fontWeight: 500, color: "#E8E2DA", lineHeight: 1.2, whiteSpace: "nowrap" }}>
+            AI Camp
+          </div>
+          <div style={{ fontSize: 10.5, color: "var(--text-sidebar-muted)", letterSpacing: ".02em", whiteSpace: "nowrap" }}>
+            Campaign Analysis
+          </div>
         </div>
-        <div style={{ fontSize: 10.5, color: "var(--text-sidebar-muted)", letterSpacing: ".02em" }}>
-          Campaign Analysis
-        </div>
-      </div>
+      )}
     </div>
   );
 }
 
-interface AppShellProps {
-  children: React.ReactNode;
-}
+interface AppShellProps { children: React.ReactNode; }
 
 export default function AppShell({ children }: AppShellProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const { employeeId, clearAuth } = useAuthStore();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
     if (!employeeId) return;
@@ -68,51 +71,60 @@ export default function AppShell({ children }: AppShellProps) {
       .catch(() => {});
   }, [employeeId, location.pathname]);
 
-  const handleLogout = () => {
-    clearAuth();
-    navigate("/");
-  };
-
+  const handleLogout = () => { clearAuth(); navigate("/"); };
   const isOnCampaign = (id: string) => location.pathname.includes(id);
+
+  const W = collapsed ? 52 : 252;
 
   return (
     <div style={{ display: "flex", height: "100vh", overflow: "hidden" }}>
       {/* ── Sidebar ── */}
-      <aside className="sidebar">
-        <Logo />
+      <aside style={{
+        background: "var(--sidebar-bg)",
+        width: W, flexShrink: 0,
+        display: "flex", flexDirection: "column",
+        height: "100vh", position: "sticky", top: 0,
+        transition: "width 220ms cubic-bezier(.4,0,.2,1)",
+        overflow: "hidden",
+      }}>
+        <Logo collapsed={collapsed} />
 
         {/* Divider */}
-        <div style={{ height: 1, background: "rgba(255,255,255,.07)", margin: "0 16px 12px" }} />
+        <div style={{ height: 1, background: "rgba(255,255,255,.07)", margin: collapsed ? "0 8px 10px" : "0 16px 10px", transition: "margin 220ms" }} />
 
-        {/* Nav actions */}
-        <div style={{ padding: "0 10px", display: "flex", flexDirection: "column", gap: 2 }}>
+        {/* Nav items */}
+        <div style={{ padding: collapsed ? "0 8px" : "0 10px", display: "flex", flexDirection: "column", gap: 2 }}>
           <button
             className={`sidebar-nav-item ${location.pathname === "/tasks" ? "active" : ""}`}
+            style={{ justifyContent: collapsed ? "center" : "flex-start" }}
             onClick={() => navigate("/tasks")}
+            title={collapsed ? "全部活动" : undefined}
           >
-            <svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
+            <svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" style={{ flexShrink: 0 }}>
               <rect x="1.5" y="1.5" width="5" height="5" rx="1"/>
               <rect x="8.5" y="1.5" width="5" height="5" rx="1"/>
               <rect x="1.5" y="8.5" width="5" height="5" rx="1"/>
               <rect x="8.5" y="8.5" width="5" height="5" rx="1"/>
             </svg>
-            全部活动
+            {!collapsed && "全部活动"}
           </button>
           <button
             className="sidebar-nav-item"
+            style={{ justifyContent: collapsed ? "center" : "flex-start" }}
             onClick={() => navigate("/review/new")}
+            title={collapsed ? "新建活动" : undefined}
           >
-            <svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" strokeWidth="1.4">
+            <svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" strokeWidth="1.4" style={{ flexShrink: 0 }}>
               <path d="M7.5 2.5v10M2.5 7.5h10" strokeLinecap="round"/>
             </svg>
-            新建活动
+            {!collapsed && "新建活动"}
           </button>
         </div>
 
-        {/* Recent campaigns */}
-        {campaigns.length > 0 && (
+        {/* Campaign list */}
+        {!collapsed && campaigns.length > 0 && (
           <>
-            <div style={{ margin: "16px 16px 6px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <div style={{ margin: "16px 16px 6px" }}>
               <span className="label-xs" style={{ color: "var(--text-sidebar-muted)" }}>最近活动</span>
             </div>
             <div style={{ padding: "0 10px", flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 1 }}>
@@ -124,48 +136,73 @@ export default function AppShell({ children }: AppShellProps) {
                   title={c.campaign_id}
                 >
                   <CampaignDot stage={c.stage} />
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", flex: 1 }}>
-                    {c.campaign_id}
-                  </span>
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", flex: 1 }}>{c.campaign_id}</span>
                 </button>
               ))}
             </div>
           </>
         )}
 
-        {/* Spacer */}
-        {campaigns.length === 0 && <div style={{ flex: 1 }} />}
+        {(collapsed || campaigns.length === 0) && <div style={{ flex: 1 }} />}
 
-        {/* Footer */}
-        <div style={{ padding: "12px 10px 16px", borderTop: "1px solid rgba(255,255,255,.07)" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 9, padding: "7px 11px", borderRadius: 7 }}>
+        {/* Collapse toggle */}
+        <div style={{
+          padding: collapsed ? "8px 0" : "8px 10px",
+          display: "flex", justifyContent: collapsed ? "center" : "flex-end",
+        }}>
+          <button
+            onClick={() => setCollapsed((v) => !v)}
+            title={collapsed ? "展开侧边栏" : "收起侧边栏"}
+            style={{
+              width: 28, height: 28, borderRadius: 6,
+              background: "rgba(255,255,255,.06)", border: "1px solid rgba(255,255,255,.1)",
+              cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+              color: "var(--text-sidebar-muted)", transition: "background 120ms",
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,.12)")}
+            onMouseLeave={(e) => (e.currentTarget.style.background = "rgba(255,255,255,.06)")}
+          >
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.7"
+              strokeLinecap="round" strokeLinejoin="round"
+              style={{ transform: collapsed ? "rotate(180deg)" : "none", transition: "transform 220ms" }}>
+              <path d="M7.5 2L3.5 6l4 4"/>
+            </svg>
+          </button>
+        </div>
+
+        {/* Footer: user info */}
+        <div style={{ padding: collapsed ? "10px 8px 14px" : "10px 10px 14px", borderTop: "1px solid rgba(255,255,255,.07)" }}>
+          <div style={{
+            display: "flex", alignItems: "center", gap: collapsed ? 0 : 9,
+            padding: collapsed ? "6px 0" : "6px 9px", borderRadius: 7,
+            justifyContent: collapsed ? "center" : "flex-start",
+          }}>
             <div style={{
-              width: 28, height: 28, borderRadius: "50%",
+              width: 28, height: 28, borderRadius: "50%", flexShrink: 0,
               background: "linear-gradient(135deg, #D97706, #92400E)",
               display: "flex", alignItems: "center", justifyContent: "center",
-              fontSize: 12, fontWeight: 600, color: "white", flexShrink: 0,
-            }}>
+              fontSize: 11, fontWeight: 600, color: "white",
+            }} title={collapsed ? employeeId : undefined}>
               {employeeId.slice(0, 2).toUpperCase()}
             </div>
-            <span style={{ fontSize: 13, color: "var(--text-sidebar)", flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
-              {employeeId}
-            </span>
-            <button
-              onClick={handleLogout}
-              title="退出"
-              style={{
-                background: "none", border: "none", cursor: "pointer",
-                color: "var(--text-sidebar-muted)", padding: 2, borderRadius: 4,
-                transition: "color 120ms",
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.color = "#E8E2DA")}
-              onMouseLeave={(e) => (e.currentTarget.style.color = "var(--text-sidebar-muted)")}
-            >
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-                <path d="M5 7h7M9 4.5l2.5 2.5L9 9.5"/>
-                <path d="M5 2H2.5A1 1 0 0 0 1.5 3v8a1 1 0 0 0 1 1H5"/>
-              </svg>
-            </button>
+            {!collapsed && (
+              <>
+                <span style={{ fontSize: 13, color: "var(--text-sidebar)", flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {employeeId}
+                </span>
+                <button
+                  onClick={handleLogout} title="退出"
+                  style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-sidebar-muted)", padding: 2, borderRadius: 4, transition: "color 120ms" }}
+                  onMouseEnter={(e) => (e.currentTarget.style.color = "#E8E2DA")}
+                  onMouseLeave={(e) => (e.currentTarget.style.color = "var(--text-sidebar-muted)")}
+                >
+                  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                    <path d="M5 7h7M9 4.5l2.5 2.5L9 9.5"/>
+                    <path d="M5 2H2.5A1 1 0 0 0 1.5 3v8a1 1 0 0 0 1 1H5"/>
+                  </svg>
+                </button>
+              </>
+            )}
           </div>
         </div>
       </aside>

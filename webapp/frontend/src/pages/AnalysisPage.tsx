@@ -15,11 +15,6 @@ import type { TableInfo } from "../types";
 type ChatMessage = { role: "user" | "assistant"; content: string };
 type Checkpoint = "idle" | "summarized" | "tables_suggested" | "pseudocode_generated";
 
-const FIELD_TYPE_LABEL: Record<string, string> = {
-  checkbox: "✓",
-  dropdown: "▾",
-  text: "Aa",
-};
 
 function ThinkingBubble() {
   return (
@@ -75,7 +70,7 @@ export default function AnalysisPage() {
 
   // Left panel state
   const [leftCollapsed, setLeftCollapsed] = useState(false);
-  const [draftFields, setDraftFields] = useState<Record<string, any>>({});
+  const [richText, setRichText] = useState<Record<string, any[]>>({});
   const [draftFilename, setDraftFilename] = useState("");
 
   // Chat state
@@ -103,7 +98,7 @@ export default function AnalysisPage() {
     if (!sessionId) return;
     getSessionDraft(sessionId)
       .then((r) => {
-        setDraftFields(r.data.fields ?? {});
+        setRichText((r.data as any).rich_text ?? {});
         setDraftFilename(r.data.filename ?? "");
       })
       .catch(() => {});
@@ -196,7 +191,6 @@ export default function AnalysisPage() {
     }
   };
 
-  const fieldEntries = Object.entries(draftFields);
   const stepDone = (target: Checkpoint) => {
     const order: Checkpoint[] = ["idle", "summarized", "tables_suggested", "pseudocode_generated"];
     return order.indexOf(checkpoint) > order.indexOf(target);
@@ -283,42 +277,64 @@ export default function AnalysisPage() {
             {!leftCollapsed && (
               <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
 
-                {/* Parsed fields — read-only reference */}
+                {/* Rich text — business rules read-only reference */}
                 <div style={{ flex: 1, overflowY: "auto", padding: "0 10px 12px" }}>
                   <p className="label-xs" style={{ color: "var(--text-sidebar-muted)", padding: "0 4px", marginBottom: 8 }}>
-                    解析字段（只读）
+                    业务逻辑（只读）
                   </p>
-                  {fieldEntries.length === 0 ? (
-                    <p style={{ fontSize: 12, color: "var(--text-sidebar-muted)", padding: "0 4px" }}>加载中…</p>
+                  {Object.keys(richText).length === 0 ? (
+                    <p style={{ fontSize: 12, color: "var(--text-sidebar-muted)", padding: "0 4px", fontStyle: "italic" }}>
+                      暂无业务规则内容
+                    </p>
                   ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                      {fieldEntries.map(([name, field]) => (
-                        <div key={name} style={{
-                          padding: "6px 8px", borderRadius: 6,
-                          background: "rgba(255,255,255,.04)",
-                          border: "1px solid rgba(255,255,255,.06)",
-                        }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: 5, marginBottom: 2 }}>
-                            <span style={{ fontSize: 10, color: "var(--text-sidebar-muted)", fontFamily: "var(--font-mono)" }}>
-                              {FIELD_TYPE_LABEL[field.field_type] ?? "·"}
-                            </span>
-                            <span style={{ fontSize: 11.5, color: "rgba(232,226,218,.7)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                              {name}
-                            </span>
-                          </div>
-                          <div style={{
-                            fontSize: 12, color: "var(--text-sidebar)",
-                            fontFamily: field.field_type === "checkbox" ? "inherit" : "var(--font-mono)",
-                            overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-                          }}>
-                            {field.confirmed_value === null || field.confirmed_value === undefined || field.confirmed_value === ""
-                              ? <span style={{ color: "var(--text-sidebar-muted)", fontStyle: "italic" }}>空</span>
-                              : String(field.confirmed_value)
-                            }
-                          </div>
+                    Object.entries(richText).map(([section, blocks]) => (
+                      <div key={section} style={{ marginBottom: 14 }}>
+                        <p style={{ fontSize: 11, fontWeight: 600, color: "var(--amber-200)", letterSpacing: ".04em", textTransform: "uppercase", margin: "0 0 6px 4px" }}>
+                          {section}
+                        </p>
+                        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                          {(blocks as any[]).map((block, i) => {
+                            if (block.type === "paragraph") return (
+                              <p key={i} style={{ fontSize: 12, color: "var(--text-sidebar)", lineHeight: 1.6, margin: 0, padding: "2px 4px" }}>
+                                {block.content}
+                              </p>
+                            );
+                            if (block.type === "list") return (
+                              <ul key={i} style={{ margin: 0, padding: "0 0 0 16px", listStyle: "disc" }}>
+                                {(block.content as any[]).map((item: any, j: number) => (
+                                  <li key={j} style={{ fontSize: 12, color: "var(--text-sidebar)", lineHeight: 1.6, paddingLeft: item.level * 8 }}>
+                                    {item.text}
+                                  </li>
+                                ))}
+                              </ul>
+                            );
+                            if (block.type === "table") return (
+                              <div key={i} style={{ overflowX: "auto", borderRadius: 5, border: "1px solid rgba(255,255,255,.08)" }}>
+                                <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 11 }}>
+                                  <tbody>
+                                    {(block.content as string[][]).map((row, r) => (
+                                      <tr key={r}>
+                                        {row.map((cell, c) => (
+                                          <td key={c} style={{
+                                            padding: "4px 6px", border: "1px solid rgba(255,255,255,.07)",
+                                            color: r === 0 ? "#E8E2DA" : "var(--text-sidebar)",
+                                            background: r === 0 ? "rgba(255,255,255,.06)" : "transparent",
+                                            whiteSpace: "nowrap",
+                                          }}>
+                                            {cell}
+                                          </td>
+                                        ))}
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            );
+                            return null;
+                          })}
                         </div>
-                      ))}
-                    </div>
+                      </div>
+                    ))
                   )}
                 </div>
 

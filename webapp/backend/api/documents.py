@@ -12,7 +12,7 @@ from api.deps import get_current_employee_id
 
 from config import settings
 from word_config.field_map import FIELD_MAP
-from word_config.headings import HEADING_KEYWORDS
+from word_config.headings import HEADING_KEYWORDS, RICH_TEXT_SECTIONS
 from services.campaign_service import (
     create_campaign_directory,
     list_user_campaigns,
@@ -24,7 +24,7 @@ from services.session_manager import (
     save_draft,
     update_stage,
 )
-from services.word_parser import extract_all_fields, split_by_headings
+from services.word_parser import extract_all_fields, parse_rich_text_section, split_by_headings
 
 router = APIRouter(prefix="/api/documents")
 
@@ -60,6 +60,19 @@ async def upload_document(
     try:
         sections, doc = split_by_headings(str(tmp_path), HEADING_KEYWORDS)
         fields, parse_errors = extract_all_fields(doc, sections, FIELD_MAP)
+        # Parse rich text sections (business rules, output requirements, etc.)
+        rich_text = {}
+        for section_name, cfg in RICH_TEXT_SECTIONS.items():
+            try:
+                blocks = parse_rich_text_section(
+                    doc, doc.element.body,
+                    start_keyword=cfg["start"],
+                    end_keyword=cfg.get("end"),
+                )
+                if blocks:
+                    rich_text[section_name] = blocks
+            except Exception:
+                pass
     finally:
         tmp_path.unlink(missing_ok=True)
 
@@ -87,6 +100,7 @@ async def upload_document(
         "sections_summary": sections_summary,
         "parse_errors": parse_errors,
         "filename": file.filename,
+        "rich_text": rich_text,
     }
     save_draft(sid, draft, sessions_dir=_sessions_dir())
 

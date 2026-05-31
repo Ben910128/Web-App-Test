@@ -48,6 +48,7 @@ def get_session_draft(
         "fields": draft.get("fields", {}),
         "sections_summary": draft.get("sections_summary", {}),
         "filename": draft.get("filename", ""),
+        "rich_text": draft.get("rich_text", {}),
     }
 
 
@@ -68,7 +69,7 @@ def summarize_logic(
     try:
         response = chat(
             messages=messages,
-            api_url=settings.llm_api_url or "http://localhost:11434/v1/chat/completions",
+            api_url=settings.llm_api_url,
             api_key=settings.llm_api_key,
         )
     except Exception as e:

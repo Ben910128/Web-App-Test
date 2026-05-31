@@ -29,7 +29,7 @@ def chat(
     messages: list,
     api_url: str,
     api_key: str = "",
-    model: str = "gpt-4",
+    model: str = "deepseek-chat",
     max_attempts: int = 3,
     backoff: tuple = (2, 4, 8),
     system_prompt: str = "",
