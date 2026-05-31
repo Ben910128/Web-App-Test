@@ -207,6 +207,70 @@ def free_chat(
     return {"reply": response}
 
 
+@router.post("/sessions/{session_id}/generate")
+def generate_pseudocode_direct(
+    session_id: str,
+    employee_id: str = Depends(get_current_employee_id),
+):
+    """One-shot: summarize → use all available tables → generate pseudocode."""
+    session = _get_owned_session(session_id, employee_id)
+    draft = session.get("draft", {})
+    fields_summary = str(draft.get("fields", {}))[:2000]
+    rich_text = draft.get("rich_text", {})
+    rich_text_summary = "\n\n".join(
+        f"【{sec}】\n" + "\n".join(
+            block.get("content", "") if block.get("type") == "paragraph"
+            else " / ".join(item.get("text", "") for item in block.get("content", []))
+            if block.get("type") == "list"
+            else ""
+            for block in blocks
+        )
+        for sec, blocks in rich_text.items()
+    )[:2000]
+
+    # Gather all available tables
+    from services.dict_service import get_columns_for_tables, search_tables
+    all_tables = []
+    columns_context = ""
+    try:
+        all_tables_data = search_tables("")
+        all_tables = [t["table_name"] for t in all_tables_data]
+        if all_tables:
+            cols = get_columns_for_tables(all_tables[:15])
+            columns_context = "\n".join(
+                f"  {c['table_name']}.{c['column_name']}: {c.get('description', '')} [{c.get('data_type', '')}]"
+                for c in cols[:80]
+            )
+    except Exception:
+        pass
+
+    system_prompt = (
+        "你是一个数据开发助手，请根据活动需求文档生成精确的伪代码。伪代码需要指定：\n"
+        "- 输入/输出表名\n- 关联方式和条件\n- 过滤条件（含枚举值）\n"
+        "- 聚合方式\n- NULL 处理\n- 输出字段列表\n请使用中文。"
+    )
+    user_msg = (
+        f"活动结构化字段：\n{fields_summary}\n\n"
+        f"业务规则：\n{rich_text_summary}\n\n"
+        f"可用数据表：{', '.join(all_tables[:15])}\n\n"
+        f"字段详情：\n{columns_context}\n\n"
+        "请生成完整的伪代码。"
+    )
+
+    try:
+        pseudocode = chat(
+            messages=[{"role": "user", "content": user_msg}],
+            api_url=settings.llm_api_url or "http://localhost:11434/v1/chat/completions",
+            api_key=settings.llm_api_key,
+            system_prompt=system_prompt,
+        )
+    except Exception as e:
+        pseudocode = f"[LLM 暂时不可用：{str(e)[:80]}]"
+
+    append_chat(session_id, role="assistant", content=f"伪代码已生成：\n\n{pseudocode[:200]}…", sessions_dir=_sessions_dir())
+    return {"pseudocode": pseudocode, "tables_used": all_tables[:15]}
+
+
 @router.post("/sessions/{session_id}/pseudocode")
 def save_confirmed_pseudocode(
     session_id: str,

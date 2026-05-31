@@ -3,23 +3,11 @@ import { useNavigate, useParams } from "react-router-dom";
 import AppShell from "../components/AppShell";
 import {
   freeChat,
-  generatePseudocode,
+  generateDirect,
   getSessionDraft,
   savePseudocode,
-  searchTables,
-  suggestTables,
-  summarize,
 } from "../api/llm";
-import type { TableInfo } from "../types";
-
 type ChatMessage = { role: "user" | "assistant"; content: string };
-type Checkpoint = "idle" | "summarized" | "tables_suggested" | "pseudocode_generated";
-
-const STEP_CONFIG: { id: Checkpoint; next: Checkpoint; label: string; desc: string; color: string; bgDone: string; bgActive: string }[] = [
-  { id: "idle",             next: "summarized",          label: "分析逻辑",   desc: "LLM 理解业务规则", color: "#2563EB", bgDone: "#EFF6FF", bgActive: "#DBEAFE" },
-  { id: "summarized",       next: "tables_suggested",    label: "推荐数据表", desc: "选择所需数据源",   color: "#7C3AED", bgDone: "#F5F3FF", bgActive: "#EDE9FE" },
-  { id: "tables_suggested", next: "pseudocode_generated",label: "生成伪代码", desc: "字段级精确描述",   color: "#D97706", bgDone: "#FFFBEB", bgActive: "#FEF3C7" },
-];
 
 function ThinkingBubble() {
   return (
@@ -79,13 +67,9 @@ export default function AnalysisPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [userInput, setUserInput] = useState("");
   const [pseudocode, setPseudocode] = useState("");
-  const [checkpoint, setCheckpoint] = useState<Checkpoint>("idle");
+  const [generating, setGenerating] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-
-  const [tableQuery, setTableQuery] = useState("");
-  const [tableResults, setTableResults] = useState<TableInfo[]>([]);
-  const [selectedTables, setSelectedTables] = useState<string[]>([]);
 
   const addMsg = (role: ChatMessage["role"], content: string) =>
     setMessages((m) => [...m, { role, content }]);
@@ -104,49 +88,19 @@ export default function AnalysisPage() {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
 
-  const handleSummarize = async () => {
+  const handleGenerate = async () => {
     if (!sessionId) return;
-    setLoading(true); setError("");
+    setGenerating(true); setError("");
+    addMsg("user", "请根据业务规则和数据字典生成伪代码");
     try {
-      const res = await summarize(sessionId);
-      addMsg("assistant", res.data.summary);
-      setCheckpoint("summarized");
-    } catch { setError("分析失败，请重试"); }
-    finally { setLoading(false); }
-  };
-
-  const handleSuggestTables = async () => {
-    if (!sessionId) return;
-    setLoading(true); setError("");
-    try {
-      const res = await suggestTables(sessionId);
-      addMsg("assistant", res.data.suggestion);
-      setCheckpoint("tables_suggested");
-      const all = await searchTables("");
-      setTableResults(all.data);
-    } catch { setError("推荐表失败，请重试"); }
-    finally { setLoading(false); }
-  };
-
-  const handleSearchTables = async (q: string) => {
-    setTableQuery(q);
-    try { const res = await searchTables(q); setTableResults(res.data); }
-    catch { /* noop */ }
-  };
-
-  const toggleTable = (name: string) =>
-    setSelectedTables((s) => s.includes(name) ? s.filter((t) => t !== name) : [...s, name]);
-
-  const handleGeneratePseudocode = async () => {
-    if (!sessionId || selectedTables.length === 0) return;
-    setLoading(true); setError("");
-    try {
-      const res = await generatePseudocode(sessionId, selectedTables);
+      const res = await generateDirect(sessionId);
       setPseudocode(res.data.pseudocode);
-      addMsg("assistant", `伪代码已生成，请在右侧面板检查并按需修改。\n\n已选用 ${selectedTables.length} 个数据表：${selectedTables.join("、")}`);
-      setCheckpoint("pseudocode_generated");
+      const tablesStr = res.data.tables_used.length > 0
+        ? `\n\n已参考数据表：${res.data.tables_used.join("、")}`
+        : "";
+      addMsg("assistant", `伪代码已生成，请在右侧面板检查并按需修改。${tablesStr}`);
     } catch { setError("生成失败，请重试"); }
-    finally { setLoading(false); }
+    finally { setGenerating(false); }
   };
 
   const handleSave = async () => {
@@ -177,11 +131,6 @@ export default function AnalysisPage() {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSendMessage(); }
   };
 
-  const stepDone = (id: Checkpoint) => {
-    const order: Checkpoint[] = ["idle", "summarized", "tables_suggested", "pseudocode_generated"];
-    return order.indexOf(checkpoint) > order.indexOf(id);
-  };
-  const stepActive = (id: Checkpoint) => checkpoint === id;
 
 
   return (
@@ -299,109 +248,36 @@ export default function AnalysisPage() {
             </div>
           </div>
 
-          {/* ── Center: Steps bar + Chat ── */}
+          {/* ── Center: Chat ── */}
           <div style={{
             flex: 1, display: "flex", flexDirection: "column",
             background: "var(--bg)", borderRight: "1px solid var(--border)",
             minWidth: 0,
           }}>
-            {/* Unified panel header — step bar */}
+            {/* Unified panel header */}
             <div style={{
-              display: "flex", alignItems: "stretch",
-              borderBottom: "1px solid var(--border)",
-              background: "var(--bg-elevated)",
-              flexShrink: 0, minHeight: 44,
+              padding: "0 16px", borderBottom: "1px solid var(--border)",
+              background: "var(--bg-elevated)", display: "flex", alignItems: "center", justifyContent: "space-between",
+              height: 44, flexShrink: 0,
             }}>
-              {STEP_CONFIG.map((step, idx) => {
-                const done = stepDone(step.id);
-                const active = stepActive(step.id);
-                const canClick = active || (idx > 0 && stepDone(STEP_CONFIG[idx - 1].id) && !done);
-                const bg = done ? step.bgDone : active ? step.bgActive : "transparent";
-                const textColor = done || active ? step.color : "var(--text-muted)";
-
-                return (
-                  <button
-                    key={step.id}
-                    onClick={() => {
-                      if (step.id === "idle") handleSummarize();
-                      else if (step.id === "summarized") handleSuggestTables();
-                      else if (step.id === "tables_suggested") handleGeneratePseudocode();
-                    }}
-                    disabled={loading || (!active && !canClick) || done}
-                    style={{
-                      flex: 1, display: "flex", flexDirection: "column", alignItems: "flex-start",
-                      padding: "10px 14px",
-                      background: bg,
-                      border: "none",
-                      borderRight: idx < STEP_CONFIG.length - 1 ? "1px solid var(--border)" : "none",
-                      borderBottom: active ? `2px solid ${step.color}` : "2px solid transparent",
-                      cursor: done || loading ? "default" : active || canClick ? "pointer" : "default",
-                      transition: "background 150ms",
-                      textAlign: "left",
-                      opacity: !done && !active && !canClick ? 0.45 : 1,
-                    }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
-                      <span style={{
-                        width: 18, height: 18, borderRadius: "50%", flexShrink: 0,
-                        background: done ? step.color : active ? step.color : "var(--sand-300)",
-                        display: "flex", alignItems: "center", justifyContent: "center",
-                        fontSize: 10, fontWeight: 700, color: "white",
-                      }}>
-                        {done ? "✓" : idx + 1}
-                      </span>
-                      <span style={{ fontSize: 13, fontWeight: 600, color: textColor }}>
-                        {step.label}
-                      </span>
-                    </div>
-                    <span style={{ fontSize: 11.5, color: done || active ? "var(--text-primary)" : "var(--text-secondary)", paddingLeft: 24 }}>
-                      {step.desc}
-                    </span>
-                  </button>
-                );
-              })}
-
-              {/* Table selection inline when at step 2 */}
-              {checkpoint === "tables_suggested" && (
-                <div style={{
-                  padding: "8px 14px", borderLeft: "1px solid var(--border)",
-                  display: "flex", alignItems: "center", gap: 8, background: "var(--amber-50)",
-                }}>
-                  <input
-                    style={{
-                      background: "var(--bg-elevated)", border: "1px solid var(--border-strong)",
-                      borderRadius: 6, padding: "5px 9px", fontFamily: "var(--font-ui)",
-                      fontSize: 12.5, color: "var(--text-primary)", outline: "none", width: 140,
-                    }}
-                    placeholder="搜索数据表…"
-                    value={tableQuery}
-                    onChange={(e) => handleSearchTables(e.target.value)}
-                  />
-                  <div style={{ display: "flex", flexDirection: "column", gap: 2, maxHeight: 80, overflowY: "auto", minWidth: 120 }}>
-                    {tableResults.slice(0, 6).map((t) => (
-                      <label key={t.table_name} style={{
-                        display: "flex", alignItems: "center", gap: 5, fontSize: 12, cursor: "pointer",
-                        color: selectedTables.includes(t.table_name) ? "var(--amber-600)" : "var(--text-secondary)",
-                      }}>
-                        <input
-                          type="checkbox"
-                          style={{ accentColor: "var(--accent)" }}
-                          checked={selectedTables.includes(t.table_name)}
-                          onChange={() => toggleTable(t.table_name)}
-                        />
-                        <span style={{ fontFamily: "var(--font-mono)", fontSize: 11.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          {t.table_name}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                  {selectedTables.length > 0 && (
-                    <span style={{ fontSize: 11.5, color: "var(--amber-600)", whiteSpace: "nowrap" }}>
-                      已选 {selectedTables.length}
-                    </span>
-                  )}
-                </div>
-              )}
+              <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-primary)" }}>AI 对话</span>
+              <button
+                className="btn btn-accent btn-sm"
+                onClick={handleGenerate}
+                disabled={!sessionId || generating || loading}
+                style={{ gap: 6 }}
+              >
+                {generating ? (
+                  <><span className="spinner" style={{ width: 12, height: 12, borderTopColor: "white", borderColor: "rgba(255,255,255,.3)" }} />生成中…</>
+                ) : (
+                  <>
+                    <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M2 6.5h9M7.5 2.5l4 4-4 4"/>
+                    </svg>
+                    一键生成伪代码
+                  </>
+                )}
+              </button>
             </div>
 
             {/* Chat messages */}

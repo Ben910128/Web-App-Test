@@ -24,3 +24,8 @@ export const getSessionDraft = (sessionId: string) =>
   client.get<{ fields: Record<string, any>; sections_summary: Record<string, string>; filename: string }>(
     `/api/llm/sessions/${sessionId}/draft`
   );
+
+export const generateDirect = (sessionId: string) =>
+  client.post<{ pseudocode: string; tables_used: string[] }>(
+    `/api/llm/sessions/${sessionId}/generate`
+  );

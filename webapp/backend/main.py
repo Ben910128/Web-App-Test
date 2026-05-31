@@ -1,3 +1,6 @@
+from contextlib import asynccontextmanager
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -9,8 +12,27 @@ from api.vscode import router as vscode_router
 from api.llm import router as llm_router
 from api.dictionary import router as dictionary_router
 from api.notebook import router as notebook_router
+from config import settings
 
-app = FastAPI(title="AI-Camp")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Auto-load data dictionary from shared dir at startup
+    if settings.shared_dir:
+        dict_path = Path(settings.shared_dir) / "data_dictionary.xlsx"
+        if dict_path.exists():
+            try:
+                from services.dict_service import load_dictionary
+                load_dictionary(str(dict_path))
+                print(f"[startup] Data dictionary loaded: {dict_path}")
+            except Exception as e:
+                print(f"[startup] Failed to load data dictionary: {e}")
+        else:
+            print(f"[startup] data_dictionary.xlsx not found at {dict_path}")
+    yield
+
+
+app = FastAPI(title="AI-Camp", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
