@@ -120,7 +120,7 @@ def test_confirm_saves_parsed_json_to_doc_folder(client, sample_docx_bytes, monk
     confirm = client.post(f"/api/documents/sessions/{sid}/confirm")
     campaign_id = confirm.json()["campaign_id"]
 
-    parsed_path = Path(workspace) / campaign_id / "Doc" / "parsed.json"
+    parsed_path = Path(workspace) / campaign_id / "Prg" / "parsed.json"
     assert parsed_path.exists()
     data = json.loads(parsed_path.read_text())
     assert data["campaign_id"] == campaign_id

@@ -137,7 +137,7 @@ def confirm_parsed(session_id: str):
     if src_docx.exists():
         shutil.copy2(src_docx, campaign_dir / "Doc" / src_docx.name)
 
-    # Write parsed.json to Doc/
+    # Write parsed.json to Prg/
     parsed_data = {
         "campaign_id": campaign_id,
         "employee_id": employee_id,
@@ -145,7 +145,7 @@ def confirm_parsed(session_id: str):
         "sections_summary": draft.get("sections_summary", {}),
         "parse_errors": draft.get("parse_errors", []),
     }
-    (campaign_dir / "Doc" / "parsed.json").write_text(
+    (campaign_dir / "Prg" / "parsed.json").write_text(
         json.dumps(parsed_data, ensure_ascii=False, indent=2)
     )
 
@@ -197,9 +197,9 @@ def update_campaign_parsed(
     body: CampaignFieldsUpdate,
     employee_id: str = Depends(get_current_employee_id),
 ):
-    """Overwrite the fields in Doc/parsed.json for an existing campaign."""
+    """Overwrite the fields in Prg/parsed.json for an existing campaign."""
     campaign_dir = _resolve_campaign(campaign_id, employee_id)
-    parsed_path = campaign_dir / "Doc" / "parsed.json"
+    parsed_path = campaign_dir / "Prg" / "parsed.json"
     if not parsed_path.exists():
         raise HTTPException(status_code=404, detail="parsed.json not found")
     data = json.loads(parsed_path.read_text(encoding="utf-8"))
@@ -215,7 +215,7 @@ def get_campaign_parsed(
 ):
     """Return parsed.json for an existing campaign."""
     campaign_dir = _resolve_campaign(campaign_id, employee_id)
-    parsed_path = campaign_dir / "Doc" / "parsed.json"
+    parsed_path = campaign_dir / "Prg" / "parsed.json"
     if not parsed_path.exists():
         raise HTTPException(status_code=404, detail="parsed.json not found")
     return json.loads(parsed_path.read_text(encoding="utf-8"))
