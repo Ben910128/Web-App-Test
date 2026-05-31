@@ -202,20 +202,35 @@ class CampaignFieldsUpdate(BaseModel):
     fields: dict
 
 
+def _find_parsed_json(campaign_dir: Path) -> "Path | None":
+    """Locate parsed.json: check Prg/ first, fall back to Doc/ for legacy campaigns."""
+    for subdir in ("Prg", "Doc"):
+        p = campaign_dir / subdir / "parsed.json"
+        if p.exists():
+            return p
+    return None
+
+
 @router.patch("/campaigns/{campaign_id}/parsed")
 def update_campaign_parsed(
     campaign_id: str,
     body: CampaignFieldsUpdate,
     employee_id: str = Depends(get_current_employee_id),
 ):
-    """Overwrite the fields in Prg/parsed.json for an existing campaign."""
+    """Overwrite the fields in parsed.json. Always writes to Prg/; migrates from Doc/ if needed."""
     campaign_dir = _resolve_campaign(campaign_id, employee_id)
-    parsed_path = campaign_dir / "Prg" / "parsed.json"
-    if not parsed_path.exists():
+    prg_path = campaign_dir / "Prg" / "parsed.json"
+    existing = _find_parsed_json(campaign_dir)
+
+    if existing is None:
         raise HTTPException(status_code=404, detail="parsed.json not found")
-    data = json.loads(parsed_path.read_text(encoding="utf-8"))
+
+    data = json.loads(existing.read_text(encoding="utf-8"))
     data["fields"] = body.fields
-    parsed_path.write_text(json.dumps(data, ensure_ascii=False, indent=2))
+
+    # Always write to Prg/ going forward (migrate legacy Doc/ silently)
+    prg_path.parent.mkdir(parents=True, exist_ok=True)
+    prg_path.write_text(json.dumps(data, ensure_ascii=False, indent=2))
     return {"saved": True}
 
 
@@ -224,10 +239,10 @@ def get_campaign_parsed(
     campaign_id: str,
     employee_id: str = Depends(get_current_employee_id),
 ):
-    """Return parsed.json for an existing campaign."""
+    """Return parsed.json for an existing campaign (checks Prg/ then Doc/)."""
     campaign_dir = _resolve_campaign(campaign_id, employee_id)
-    parsed_path = campaign_dir / "Prg" / "parsed.json"
-    if not parsed_path.exists():
+    parsed_path = _find_parsed_json(campaign_dir)
+    if parsed_path is None:
         raise HTTPException(status_code=404, detail="parsed.json not found")
     return json.loads(parsed_path.read_text(encoding="utf-8"))
 
