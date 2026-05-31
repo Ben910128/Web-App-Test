@@ -71,6 +71,43 @@ export default function AnalysisPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  // Resizable panels: widths in px (null = flex:1)
+  const [leftW, setLeftW] = useState<number | null>(null);
+  const [rightW, setRightW] = useState<number | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const draggingRef = useRef<"left" | "right" | null>(null);
+  const startXRef = useRef(0);
+  const startWRef = useRef(0);
+
+  const onDividerMouseDown = (side: "left" | "right") => (e: React.MouseEvent) => {
+    e.preventDefault();
+    draggingRef.current = side;
+    startXRef.current = e.clientX;
+    startWRef.current = side === "left"
+      ? (leftW ?? containerRef.current!.offsetWidth / 3)
+      : (rightW ?? containerRef.current!.offsetWidth / 3);
+    document.addEventListener("mousemove", onMouseMove);
+    document.addEventListener("mouseup", onMouseUp);
+  };
+
+  const onMouseMove = (e: MouseEvent) => {
+    if (!draggingRef.current || !containerRef.current) return;
+    const dx = e.clientX - startXRef.current;
+    const totalW = containerRef.current.offsetWidth;
+    const minW = 160;
+    if (draggingRef.current === "left") {
+      setLeftW(Math.max(minW, Math.min(startWRef.current + dx, totalW - minW * 2)));
+    } else {
+      setRightW(Math.max(minW, Math.min(startWRef.current - dx, totalW - minW * 2)));
+    }
+  };
+
+  const onMouseUp = () => {
+    draggingRef.current = null;
+    document.removeEventListener("mousemove", onMouseMove);
+    document.removeEventListener("mouseup", onMouseUp);
+  };
+
   const addMsg = (role: ChatMessage["role"], content: string) =>
     setMessages((m) => [...m, { role, content }]);
 
@@ -170,15 +207,15 @@ export default function AnalysisPage() {
           </div>
         )}
 
-        {/* ── Three-panel body — equal widths ── */}
-        <div style={{ flex: 1, display: "flex", overflow: "hidden" }}>
+        {/* ── Three-panel body — resizable ── */}
+        <div ref={containerRef} style={{ flex: 1, display: "flex", overflow: "hidden", userSelect: draggingRef.current ? "none" : "auto" }}>
 
           {/* ── Left: business logic ── */}
           <div style={{
-            flex: 1, minWidth: 0,
+            width: leftW ?? undefined, flex: leftW ? "none" : 1, minWidth: 160,
             background: "var(--bg-elevated)",
             display: "flex", flexDirection: "column",
-            borderRight: "1px solid var(--border)",
+            overflow: "hidden",
           }}>
             {/* Unified panel header */}
             <div style={{
@@ -248,11 +285,25 @@ export default function AnalysisPage() {
             </div>
           </div>
 
+          {/* Draggable divider 1 */}
+          <div
+            onMouseDown={onDividerMouseDown("left")}
+            style={{
+              width: 5, flexShrink: 0, cursor: "col-resize",
+              background: "var(--border)",
+              transition: "background 120ms",
+              position: "relative", zIndex: 10,
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = "var(--accent)")}
+            onMouseLeave={(e) => (e.currentTarget.style.background = "var(--border)")}
+            title="拖拽调整宽度"
+          />
+
           {/* ── Center: Chat ── */}
           <div style={{
             flex: 1, display: "flex", flexDirection: "column",
-            background: "var(--bg)", borderRight: "1px solid var(--border)",
-            minWidth: 0,
+            background: "var(--bg)",
+            minWidth: 160, overflow: "hidden",
           }}>
             {/* Unified panel header */}
             <div style={{
@@ -298,7 +349,7 @@ export default function AnalysisPage() {
               borderTop: "1px solid var(--border)",
               background: "var(--bg-elevated)",
               padding: "12px 16px",
-              display: "flex", gap: 10, alignItems: "flex-end",
+              display: "flex", alignItems: "flex-end",
               flexShrink: 0,
             }}>
               <textarea
@@ -306,7 +357,7 @@ export default function AnalysisPage() {
                 value={userInput}
                 onChange={(e) => setUserInput(e.target.value)}
                 onKeyDown={handleInputKeyDown}
-                placeholder="输入问题… (Enter 发送，Shift+Enter 换行)"
+                placeholder="输入问题… Enter 发送 · Shift+Enter 换行"
                 disabled={!sessionId || loading}
                 rows={3}
                 style={{
@@ -333,30 +384,25 @@ export default function AnalysisPage() {
                   el.style.height = Math.min(el.scrollHeight, 160) + "px";
                 }}
               />
-              <button
-                onClick={handleSendMessage}
-                disabled={!userInput.trim() || !sessionId || loading}
-                style={{
-                  width: 40, height: 40, borderRadius: 10, flexShrink: 0,
-                  background: !userInput.trim() || !sessionId || loading ? "var(--bg-subtle)" : "var(--sand-900)",
-                  border: "1px solid " + (!userInput.trim() || !sessionId || loading ? "var(--border)" : "var(--sand-900)"),
-                  cursor: !userInput.trim() || !sessionId || loading ? "default" : "pointer",
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  transition: "all 130ms",
-                }}
-              >
-                <svg width="15" height="15" viewBox="0 0 15 15" fill="none"
-                  stroke={!userInput.trim() || !sessionId || loading ? "var(--text-muted)" : "#F5F1EB"}
-                  strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"
-                >
-                  <path d="M2.5 7.5h10M8.5 3l4.5 4.5L8.5 12" />
-                </svg>
-              </button>
             </div>
           </div>
 
+          {/* Draggable divider 2 */}
+          <div
+            onMouseDown={onDividerMouseDown("right")}
+            style={{
+              width: 5, flexShrink: 0, cursor: "col-resize",
+              background: "var(--border)",
+              transition: "background 120ms",
+              position: "relative", zIndex: 10,
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = "var(--accent)")}
+            onMouseLeave={(e) => (e.currentTarget.style.background = "var(--border)")}
+            title="拖拽调整宽度"
+          />
+
           {/* ── Right: Pseudocode ── */}
-          <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", background: "var(--bg)" }}>
+          <div style={{ width: rightW ?? undefined, flex: rightW ? "none" : 1, minWidth: 160, display: "flex", flexDirection: "column", background: "var(--bg)", overflow: "hidden" }}>
             <div style={{
               padding: "0 16px", borderBottom: "1px solid var(--border)",
               background: "var(--bg-elevated)", display: "flex", alignItems: "center", justifyContent: "space-between",
