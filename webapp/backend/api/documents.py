@@ -174,11 +174,16 @@ def _resolve_campaign(campaign_id: str, employee_id: str) -> Path:
     if not campaign_dir.is_dir():
         raise HTTPException(status_code=404, detail="Campaign not found")
     # Ownership check via metadata.json
+    # Fail closed: metadata.json must exist and match the caller
     meta_path = campaign_dir / "metadata.json"
-    if meta_path.exists():
+    if not meta_path.exists():
+        raise HTTPException(status_code=403, detail="Access denied")
+    try:
         meta = json.loads(meta_path.read_text())
-        if meta.get("employee_id") != employee_id:
-            raise HTTPException(status_code=403, detail="Access denied")
+    except (OSError, json.JSONDecodeError):
+        raise HTTPException(status_code=403, detail="Access denied")
+    if meta.get("employee_id") != employee_id:
+        raise HTTPException(status_code=403, detail="Access denied")
     return campaign_dir
 
 
