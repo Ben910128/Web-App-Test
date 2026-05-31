@@ -73,7 +73,6 @@ export default function AnalysisPage() {
   const chatEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [richText, setRichText] = useState<Record<string, any[]>>({});
   const [draftFilename, setDraftFilename] = useState("");
 
@@ -222,104 +221,82 @@ export default function AnalysisPage() {
           </div>
         )}
 
-        {/* ── Three-panel body ── */}
+        {/* ── Three-panel body — equal widths ── */}
         <div style={{ flex: 1, display: "flex", overflow: "hidden" }}>
 
-          {/* ── Left: rich text (collapsible) ── */}
+          {/* ── Left: business logic ── */}
           <div style={{
-            width: leftCollapsed ? 40 : 240,
-            flexShrink: 0,
+            flex: 1, minWidth: 0,
             background: "var(--bg-elevated)",
             display: "flex", flexDirection: "column",
             borderRight: "1px solid var(--border)",
-            transition: "width 220ms cubic-bezier(.4,0,.2,1)",
-            overflow: "hidden",
           }}>
-            {/* Collapse toggle */}
+            {/* Unified panel header */}
             <div style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: leftCollapsed ? "center" : "flex-end",
-              padding: leftCollapsed ? "10px 0 6px" : "10px 10px 6px",
-              flexShrink: 0,
+              padding: "0 16px",
+              borderBottom: "1px solid var(--border)",
+              background: "var(--bg-elevated)",
+              display: "flex", alignItems: "center",
+              height: 44, flexShrink: 0,
             }}>
-              <button
-                onClick={() => setLeftCollapsed((v) => !v)}
-                title={leftCollapsed ? "展开" : "收起"}
-                style={{
-                  width: 26, height: 26, borderRadius: 6,
-                  background: "var(--bg-subtle)", border: "1px solid var(--border)",
-                  cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
-                  color: "var(--text-muted)", transition: "background 120ms",
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = "var(--sand-200)")}
-                onMouseLeave={(e) => (e.currentTarget.style.background = "var(--bg-subtle)")}
-              >
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"
-                  style={{ transform: leftCollapsed ? "rotate(180deg)" : "none", transition: "transform 220ms" }}>
-                  <path d="M7.5 2L3.5 6l4 4" />
-                </svg>
-              </button>
+              <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-primary)" }}>业务逻辑</span>
+              <span style={{ fontSize: 12, color: "var(--text-muted)", marginLeft: 6 }}>只读参考</span>
             </div>
 
-            {!leftCollapsed && (
-              <div style={{ flex: 1, overflowY: "auto", padding: "0 12px 12px" }}>
-                <p className="label-xs" style={{ marginBottom: 8 }}>业务逻辑（只读）</p>
-                {Object.keys(richText).length === 0 ? (
-                  <p style={{ fontSize: 12, color: "var(--text-muted)", fontStyle: "italic" }}>暂无业务规则内容</p>
-                ) : (
-                  Object.entries(richText).map(([section, blocks]) => (
-                    <div key={section} style={{ marginBottom: 14 }}>
-                      <p style={{ fontSize: 11, fontWeight: 600, color: "var(--amber-600)", letterSpacing: ".04em", textTransform: "uppercase", margin: "0 0 6px" }}>
-                        {section}
-                      </p>
-                      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                        {(blocks as any[]).map((block, i) => {
-                          if (block.type === "paragraph") return (
-                            <p key={i} style={{ fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.6, margin: 0 }}>
-                              {block.content}
-                            </p>
-                          );
-                          if (block.type === "list") return (
-                            <ul key={i} style={{ margin: 0, padding: "0 0 0 16px", listStyle: "disc" }}>
-                              {(block.content as any[]).map((item: any, j: number) => (
-                                <li key={j} style={{ fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.6, paddingLeft: item.level * 8 }}>
-                                  {item.text}
-                                </li>
-                              ))}
-                            </ul>
-                          );
-                          if (block.type === "table") return (
-                            <div key={i} style={{ overflowX: "auto", borderRadius: 5, border: "1px solid var(--border)" }}>
-                              <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 11 }}>
-                                <tbody>
-                                  {(block.content as string[][]).map((row, r) => (
-                                    <tr key={r}>
-                                      {row.map((cell, c) => (
-                                        <td key={c} style={{
-                                          padding: "4px 6px", border: "1px solid var(--border)",
-                                          color: "var(--text-primary)",
-                                          background: r === 0 ? "var(--bg-subtle)" : "transparent",
-                                          fontWeight: r === 0 ? 500 : 400,
-                                          whiteSpace: "nowrap",
-                                        }}>
-                                          {cell}
-                                        </td>
-                                      ))}
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            </div>
-                          );
-                          return null;
-                        })}
-                      </div>
+            <div style={{ flex: 1, overflowY: "auto", padding: "14px 16px" }}>
+              {Object.keys(richText).length === 0 ? (
+                <p style={{ fontSize: 13, color: "var(--text-muted)", fontStyle: "italic" }}>暂无业务规则内容</p>
+              ) : (
+                Object.entries(richText).map(([section, blocks]) => (
+                  <div key={section} style={{ marginBottom: 16 }}>
+                    <p style={{ fontSize: 11.5, fontWeight: 600, color: "var(--amber-600)", letterSpacing: ".04em", textTransform: "uppercase", margin: "0 0 8px" }}>
+                      {section}
+                    </p>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                      {(blocks as any[]).map((block, i) => {
+                        if (block.type === "paragraph") return (
+                          <p key={i} style={{ fontSize: 13, color: "var(--text-primary)", lineHeight: 1.65, margin: 0 }}>
+                            {block.content}
+                          </p>
+                        );
+                        if (block.type === "list") return (
+                          <ul key={i} style={{ margin: 0, padding: "0 0 0 18px", listStyle: "disc" }}>
+                            {(block.content as any[]).map((item: any, j: number) => (
+                              <li key={j} style={{ fontSize: 13, color: "var(--text-primary)", lineHeight: 1.65, marginLeft: item.level * 10 }}>
+                                {item.text}
+                              </li>
+                            ))}
+                          </ul>
+                        );
+                        if (block.type === "table") return (
+                          <div key={i} style={{ overflowX: "auto", borderRadius: 6, border: "1px solid var(--border)" }}>
+                            <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 12 }}>
+                              <tbody>
+                                {(block.content as string[][]).map((row, r) => (
+                                  <tr key={r}>
+                                    {row.map((cell, c) => (
+                                      <td key={c} style={{
+                                        padding: "5px 8px", border: "1px solid var(--border)",
+                                        color: "var(--text-primary)",
+                                        background: r === 0 ? "var(--bg-subtle)" : "transparent",
+                                        fontWeight: r === 0 ? 600 : 400,
+                                      }}>
+                                        {cell}
+                                      </td>
+                                    ))}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        );
+                        return null;
+                      })}
                     </div>
-                  ))
-                )}
-              </div>
-            )}
+                  </div>
+                ))
+              )}
+            </div>
           </div>
 
           {/* ── Center: Steps bar + Chat ── */}
@@ -328,12 +305,12 @@ export default function AnalysisPage() {
             background: "var(--bg)", borderRight: "1px solid var(--border)",
             minWidth: 0,
           }}>
-            {/* Steps horizontal bar */}
+            {/* Unified panel header — step bar */}
             <div style={{
               display: "flex", alignItems: "stretch",
               borderBottom: "1px solid var(--border)",
               background: "var(--bg-elevated)",
-              flexShrink: 0,
+              flexShrink: 0, minHeight: 44,
             }}>
               {STEP_CONFIG.map((step, idx) => {
                 const done = stepDone(step.id);
@@ -377,7 +354,7 @@ export default function AnalysisPage() {
                         {step.label}
                       </span>
                     </div>
-                    <span style={{ fontSize: 11.5, color: done || active ? "var(--text-secondary)" : "var(--text-muted)", paddingLeft: 24 }}>
+                    <span style={{ fontSize: 11.5, color: done || active ? "var(--text-primary)" : "var(--text-secondary)", paddingLeft: 24 }}>
                       {step.desc}
                     </span>
                   </button>
@@ -503,13 +480,13 @@ export default function AnalysisPage() {
           </div>
 
           {/* ── Right: Pseudocode ── */}
-          <div style={{ width: "36%", display: "flex", flexDirection: "column", background: "var(--bg)", minWidth: 0 }}>
+          <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", background: "var(--bg)" }}>
             <div style={{
-              padding: "10px 16px", borderBottom: "1px solid var(--border)",
+              padding: "0 16px", borderBottom: "1px solid var(--border)",
               background: "var(--bg-elevated)", display: "flex", alignItems: "center", justifyContent: "space-between",
-              flexShrink: 0,
+              height: 44, flexShrink: 0,
             }}>
-              <p className="label-xs">伪代码</p>
+              <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-primary)" }}>伪代码</span>
               {pseudocode && <span className="badge badge-green" style={{ fontSize: 11 }}>已生成</span>}
             </div>
             <textarea
