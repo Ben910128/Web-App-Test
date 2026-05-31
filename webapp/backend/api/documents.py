@@ -187,6 +187,27 @@ def _resolve_campaign(campaign_id: str, employee_id: str) -> Path:
     return campaign_dir
 
 
+class CampaignFieldsUpdate(BaseModel):
+    fields: dict
+
+
+@router.patch("/campaigns/{campaign_id}/parsed")
+def update_campaign_parsed(
+    campaign_id: str,
+    body: CampaignFieldsUpdate,
+    employee_id: str = Depends(get_current_employee_id),
+):
+    """Overwrite the fields in Doc/parsed.json for an existing campaign."""
+    campaign_dir = _resolve_campaign(campaign_id, employee_id)
+    parsed_path = campaign_dir / "Doc" / "parsed.json"
+    if not parsed_path.exists():
+        raise HTTPException(status_code=404, detail="parsed.json not found")
+    data = json.loads(parsed_path.read_text(encoding="utf-8"))
+    data["fields"] = body.fields
+    parsed_path.write_text(json.dumps(data, ensure_ascii=False, indent=2))
+    return {"saved": True}
+
+
 @router.get("/campaigns/{campaign_id}/parsed")
 def get_campaign_parsed(
     campaign_id: str,

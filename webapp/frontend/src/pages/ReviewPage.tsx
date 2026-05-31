@@ -7,6 +7,7 @@ import {
   confirmParsed,
   getCampaignDocxUrl,
   getCampaignParsed,
+  saveCampaignFields,
   updateField,
   uploadDocument,
 } from "../api/documents";
@@ -36,6 +37,8 @@ export default function ReviewPage() {
   const [parseErrors, setParseErrors] = useState<{ field: string; reason: string }[]>([]);
   const [loadState, setLoadState] = useState<LoadState>(isNew ? "empty" : "loading");
   const [confirming, setConfirming] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState(false);
   const [error, setError] = useState("");
   const debounceTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
@@ -107,20 +110,46 @@ export default function ReviewPage() {
   };
 
 
-  // ── Field change (debounced) ──────────────────────────────────────
+  // ── Field change ──────────────────────────────────────────────────
+  // New campaigns: debounce-save per field via session API
+  // Existing campaigns: mark as corrected; user clicks "保存修改" to persist
   const handleFieldChange = useCallback(
     (fieldName: string, value: string) => {
+      setSaveSuccess(false);
       setFields((prev) => ({
         ...prev,
         [fieldName]: { ...prev[fieldName], confirmed_value: value, is_corrected: true },
       }));
-      clearTimeout(debounceTimers.current[fieldName]);
-      debounceTimers.current[fieldName] = setTimeout(() => {
-        if (sessionId) updateField(sessionId, fieldName, value).catch(() => {});
-      }, 1000);
+      if (isNew && sessionId) {
+        clearTimeout(debounceTimers.current[fieldName]);
+        debounceTimers.current[fieldName] = setTimeout(() => {
+          updateField(sessionId, fieldName, value).catch(() => {});
+        }, 1000);
+      }
     },
-    [sessionId]
+    [isNew, sessionId]
   );
+
+  // ── Save edits for existing campaign ─────────────────────────────
+  const handleSaveExisting = async () => {
+    if (!campaignId || isNew) return;
+    setSaving(true); setError("");
+    try {
+      await saveCampaignFields(campaignId, fields);
+      // Clear corrected flags after save
+      setFields((prev) =>
+        Object.fromEntries(
+          Object.entries(prev).map(([k, v]) => [k, { ...v, is_corrected: false }])
+        )
+      );
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 3000);
+    } catch {
+      setError("保存失败，请重试");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   // ── Confirm ───────────────────────────────────────────────────────
   const handleConfirm = async () => {
@@ -167,11 +196,30 @@ export default function ReviewPage() {
             {correctedCount > 0 && (
               <span className="badge badge-amber">{correctedCount} 处已修改</span>
             )}
+            {saveSuccess && (
+              <span className="badge badge-green">已保存</span>
+            )}
             {fieldEntries.length > 0 && (
               <span style={{ fontSize: 12.5, color: "var(--text-muted)" }}>
                 {fieldEntries.length} 个字段
               </span>
             )}
+
+            {/* Existing campaign: save edits button */}
+            {!isNew && correctedCount > 0 && (
+              <button
+                className="btn btn-outline btn-sm"
+                onClick={handleSaveExisting}
+                disabled={saving}
+                style={{ gap: 5 }}
+              >
+                {saving ? (
+                  <><span className="spinner" style={{ width: 12, height: 12 }} />保存中</>
+                ) : "保存修改"}
+              </button>
+            )}
+
+            {/* New campaign: confirm to proceed */}
             {isNew && canConfirm && (
               <button
                 className="btn btn-primary btn-sm"
@@ -364,27 +412,11 @@ export default function ReviewPage() {
                         value={String(field.confirmed_value ?? "")}
                         onChange={(e) => handleFieldChange(name, e.target.value)}
                         placeholder="（空）"
-                        disabled={!isNew}  // existing campaigns are read-only until re-uploaded
                       />
                     </div>
                   ))}
                 </div>
 
-                {/* For existing (read-only) campaigns, prompt to re-upload to edit */}
-                {!isNew && (
-                  <div style={{
-                    marginTop: 20, padding: "12px 14px",
-                    background: "var(--bg-subtle)", border: "1px solid var(--border)",
-                    borderRadius: 10, fontSize: 13, color: "var(--text-secondary)",
-                    display: "flex", alignItems: "center", gap: 10,
-                  }}>
-                    <svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="var(--text-muted)" strokeWidth="1.4">
-                      <circle cx="7.5" cy="7.5" r="6" />
-                      <path d="M7.5 5v3.5M7.5 10v.3" strokeLinecap="round" />
-                    </svg>
-                    查看模式。如需修改字段，请更换文档重新上传。
-                  </div>
-                )}
               </div>
             )}
           </div>

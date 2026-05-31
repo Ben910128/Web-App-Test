@@ -19,3 +19,8 @@ export const getCampaignParsed = (campaignId: string) =>
 
 export const getCampaignDocxUrl = (campaignId: string) =>
   `${client.defaults.baseURL}/api/documents/campaigns/${campaignId}/docx`;
+
+export const saveCampaignFields = (
+  campaignId: string,
+  fields: Record<string, unknown>,
+) => client.patch(`/api/documents/campaigns/${campaignId}/parsed`, { fields });
