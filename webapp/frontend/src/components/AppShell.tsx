@@ -43,10 +43,10 @@ function Logo({ collapsed }: { collapsed: boolean }) {
       </div>
       {!collapsed && (
         <div style={{ overflow: "hidden" }}>
-          <div style={{ fontFamily: "var(--font-display)", fontSize: 18, fontWeight: 500, color: "#E8E2DA", lineHeight: 1.2, whiteSpace: "nowrap" }}>
+          <div style={{ fontFamily: "var(--font-display)", fontSize: 18, fontWeight: 500, color: "var(--sand-800)", lineHeight: 1.2, whiteSpace: "nowrap" }}>
             AI Camp
           </div>
-          <div style={{ fontSize: 10.5, color: "var(--text-sidebar-muted)", letterSpacing: ".02em", whiteSpace: "nowrap" }}>
+          <div style={{ fontSize: 10.5, color: "var(--text-muted)", letterSpacing: ".02em", whiteSpace: "nowrap" }}>
             Campaign Analysis
           </div>
         </div>
@@ -90,6 +90,7 @@ export default function AppShell({ children }: AppShellProps) {
       {/* ── Sidebar ── */}
       <aside style={{
         background: "var(--sidebar-bg)",
+        borderRight: "1px solid var(--border)",
         width: W, flexShrink: 0,
         display: "flex", flexDirection: "column",
         height: "100vh", position: "sticky", top: 0,
@@ -99,7 +100,7 @@ export default function AppShell({ children }: AppShellProps) {
         <Logo collapsed={collapsed} />
 
         {/* Divider */}
-        <div style={{ height: 1, background: "rgba(255,255,255,.07)", margin: collapsed ? "0 8px 10px" : "0 16px 10px", transition: "margin 220ms" }} />
+        <div style={{ height: 1, background: "var(--border)", margin: collapsed ? "0 8px 10px" : "0 16px 10px", transition: "margin 220ms" }} />
 
         {/* Nav items */}
         <div style={{ padding: collapsed ? "0 8px" : "0 10px", display: "flex", flexDirection: "column", gap: 2 }}>
@@ -134,7 +135,7 @@ export default function AppShell({ children }: AppShellProps) {
         {!collapsed && campaigns.length > 0 && (
           <>
             <div style={{ margin: "16px 16px 6px" }}>
-              <span className="label-xs" style={{ color: "var(--text-sidebar-muted)" }}>最近活动</span>
+              <span className="label-xs">最近活动</span>
             </div>
             <div style={{ padding: "0 10px", flex: 1, overflowY: "auto", display: "flex", flexDirection: "column", gap: 1 }}>
               {campaigns.slice(0, 12).map((c) => (
@@ -158,18 +159,25 @@ export default function AppShell({ children }: AppShellProps) {
         <div style={{
           padding: collapsed ? "8px 0" : "8px 10px",
           display: "flex", justifyContent: collapsed ? "center" : "flex-end",
+          borderTop: "1px solid var(--border)",
         }}>
           <button
             onClick={() => setCollapsed((v) => !v)}
             title={collapsed ? "展开侧边栏" : "收起侧边栏"}
             style={{
               width: 28, height: 28, borderRadius: 6,
-              background: "rgba(255,255,255,.06)", border: "1px solid rgba(255,255,255,.1)",
+              background: "var(--bg-subtle)", border: "1px solid var(--border)",
               cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
-              color: "var(--text-sidebar-muted)", transition: "background 120ms",
+              color: "var(--text-muted)", transition: "background 120ms, color 120ms",
             }}
-            onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,.12)")}
-            onMouseLeave={(e) => (e.currentTarget.style.background = "rgba(255,255,255,.06)")}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = "var(--sand-200)";
+              e.currentTarget.style.color = "var(--text-primary)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "var(--bg-subtle)";
+              e.currentTarget.style.color = "var(--text-muted)";
+            }}
           >
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.7"
               strokeLinecap="round" strokeLinejoin="round"
@@ -180,7 +188,7 @@ export default function AppShell({ children }: AppShellProps) {
         </div>
 
         {/* Footer: user info */}
-        <div style={{ padding: collapsed ? "10px 8px 14px" : "10px 10px 14px", borderTop: "1px solid rgba(255,255,255,.07)" }}>
+        <div style={{ padding: collapsed ? "8px 8px 12px" : "8px 10px 12px" }}>
           <div style={{
             display: "flex", alignItems: "center", gap: collapsed ? 0 : 9,
             padding: collapsed ? "6px 0" : "6px 9px", borderRadius: 7,
@@ -196,14 +204,14 @@ export default function AppShell({ children }: AppShellProps) {
             </div>
             {!collapsed && (
               <>
-                <span style={{ fontSize: 13, color: "var(--text-sidebar)", flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
+                <span style={{ fontSize: 13, color: "var(--text-secondary)", flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
                   {employeeId}
                 </span>
                 <button
                   onClick={handleLogout} title="退出"
-                  style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-sidebar-muted)", padding: 2, borderRadius: 4, transition: "color 120ms" }}
-                  onMouseEnter={(e) => (e.currentTarget.style.color = "#E8E2DA")}
-                  onMouseLeave={(e) => (e.currentTarget.style.color = "var(--text-sidebar-muted)")}
+                  style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-muted)", padding: 2, borderRadius: 4, transition: "color 120ms" }}
+                  onMouseEnter={(e) => (e.currentTarget.style.color = "var(--text-primary)")}
+                  onMouseLeave={(e) => (e.currentTarget.style.color = "var(--text-muted)")}
                 >
                   <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
                     <path d="M5 7h7M9 4.5l2.5 2.5L9 9.5"/>

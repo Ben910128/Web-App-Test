@@ -15,6 +15,11 @@ import type { TableInfo } from "../types";
 type ChatMessage = { role: "user" | "assistant"; content: string };
 type Checkpoint = "idle" | "summarized" | "tables_suggested" | "pseudocode_generated";
 
+const STEP_CONFIG: { id: Checkpoint; next: Checkpoint; label: string; desc: string; color: string; bgDone: string; bgActive: string }[] = [
+  { id: "idle",             next: "summarized",          label: "分析逻辑",   desc: "LLM 理解业务规则", color: "#2563EB", bgDone: "#EFF6FF", bgActive: "#DBEAFE" },
+  { id: "summarized",       next: "tables_suggested",    label: "推荐数据表", desc: "选择所需数据源",   color: "#7C3AED", bgDone: "#F5F3FF", bgActive: "#EDE9FE" },
+  { id: "tables_suggested", next: "pseudocode_generated",label: "生成伪代码", desc: "字段级精确描述",   color: "#D97706", bgDone: "#FFFBEB", bgActive: "#FEF3C7" },
+];
 
 function ThinkingBubble() {
   return (
@@ -68,24 +73,17 @@ export default function AnalysisPage() {
   const chatEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  // Left panel state
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [richText, setRichText] = useState<Record<string, any[]>>({});
   const [draftFilename, setDraftFilename] = useState("");
 
-  // Chat state
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [userInput, setUserInput] = useState("");
-
-  // Pseudocode state
   const [pseudocode, setPseudocode] = useState("");
-
-  // Workflow state
   const [checkpoint, setCheckpoint] = useState<Checkpoint>("idle");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // Table selection
   const [tableQuery, setTableQuery] = useState("");
   const [tableResults, setTableResults] = useState<TableInfo[]>([]);
   const [selectedTables, setSelectedTables] = useState<string[]>([]);
@@ -93,7 +91,6 @@ export default function AnalysisPage() {
   const addMsg = (role: ChatMessage["role"], content: string) =>
     setMessages((m) => [...m, { role, content }]);
 
-  // Load parsed fields for left panel
   useEffect(() => {
     if (!sessionId) return;
     getSessionDraft(sessionId)
@@ -108,7 +105,6 @@ export default function AnalysisPage() {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
 
-  // ── Step handlers ──────────────────────────────────────────────────
   const handleSummarize = async () => {
     if (!sessionId) return;
     setLoading(true); setError("");
@@ -135,10 +131,8 @@ export default function AnalysisPage() {
 
   const handleSearchTables = async (q: string) => {
     setTableQuery(q);
-    try {
-      const res = await searchTables(q);
-      setTableResults(res.data);
-    } catch { /* noop */ }
+    try { const res = await searchTables(q); setTableResults(res.data); }
+    catch { /* noop */ }
   };
 
   const toggleTable = (name: string) =>
@@ -170,7 +164,6 @@ export default function AnalysisPage() {
     const msg = userInput.trim();
     if (!msg || !sessionId || loading) return;
     setUserInput("");
-    // Reset textarea height
     if (inputRef.current) inputRef.current.style.height = "auto";
     addMsg("user", msg);
     setLoading(true); setError("");
@@ -178,28 +171,24 @@ export default function AnalysisPage() {
       const res = await freeChat(sessionId, msg);
       addMsg("assistant", res.data.reply);
     } catch { setError("发送失败，请重试"); }
-    finally {
-      setLoading(false);
-      inputRef.current?.focus();
-    }
+    finally { setLoading(false); inputRef.current?.focus(); }
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      handleSendMessage();
-    }
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSendMessage(); }
   };
 
-  const stepDone = (target: Checkpoint) => {
+  const stepDone = (id: Checkpoint) => {
     const order: Checkpoint[] = ["idle", "summarized", "tables_suggested", "pseudocode_generated"];
-    return order.indexOf(checkpoint) > order.indexOf(target);
+    return order.indexOf(checkpoint) > order.indexOf(id);
   };
+  const stepActive = (id: Checkpoint) => checkpoint === id;
+
 
   return (
     <AppShell>
       <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-        {/* Topbar */}
+        {/* ── Topbar ── */}
         <div className="topbar">
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <button className="btn btn-ghost btn-sm" onClick={() => navigate("/tasks")} style={{ gap: 5 }}>
@@ -221,7 +210,7 @@ export default function AnalysisPage() {
           <button
             className="btn btn-accent btn-sm"
             onClick={handleSave}
-            disabled={checkpoint !== "pseudocode_generated" || loading}
+            disabled={!pseudocode.trim() || loading}
           >
             确认伪代码，进入结构确认 →
           </button>
@@ -233,16 +222,16 @@ export default function AnalysisPage() {
           </div>
         )}
 
-        {/* Three-panel body */}
+        {/* ── Three-panel body ── */}
         <div style={{ flex: 1, display: "flex", overflow: "hidden" }}>
 
-          {/* ── Left panel: parsed fields + step buttons (collapsible) ── */}
+          {/* ── Left: rich text (collapsible) ── */}
           <div style={{
-            width: leftCollapsed ? 40 : 260,
+            width: leftCollapsed ? 40 : 240,
             flexShrink: 0,
-            background: "var(--sidebar-bg)",
+            background: "var(--bg-elevated)",
             display: "flex", flexDirection: "column",
-            borderRight: "1px solid rgba(255,255,255,.06)",
+            borderRight: "1px solid var(--border)",
             transition: "width 220ms cubic-bezier(.4,0,.2,1)",
             overflow: "hidden",
           }}>
@@ -251,7 +240,7 @@ export default function AnalysisPage() {
               display: "flex",
               alignItems: "center",
               justifyContent: leftCollapsed ? "center" : "flex-end",
-              padding: leftCollapsed ? "12px 0" : "10px 10px 6px",
+              padding: leftCollapsed ? "10px 0 6px" : "10px 10px 6px",
               flexShrink: 0,
             }}>
               <button
@@ -259,13 +248,12 @@ export default function AnalysisPage() {
                 title={leftCollapsed ? "展开" : "收起"}
                 style={{
                   width: 26, height: 26, borderRadius: 6,
-                  background: "rgba(255,255,255,.06)",
-                  border: "1px solid rgba(255,255,255,.1)",
+                  background: "var(--bg-subtle)", border: "1px solid var(--border)",
                   cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
-                  color: "var(--text-sidebar-muted)", transition: "background 120ms",
+                  color: "var(--text-muted)", transition: "background 120ms",
                 }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,.12)")}
-                onMouseLeave={(e) => (e.currentTarget.style.background = "rgba(255,255,255,.06)")}
+                onMouseEnter={(e) => (e.currentTarget.style.background = "var(--sand-200)")}
+                onMouseLeave={(e) => (e.currentTarget.style.background = "var(--bg-subtle)")}
               >
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"
                   style={{ transform: leftCollapsed ? "rotate(180deg)" : "none", transition: "transform 220ms" }}>
@@ -275,224 +263,175 @@ export default function AnalysisPage() {
             </div>
 
             {!leftCollapsed && (
-              <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-
-                {/* Rich text — business rules read-only reference */}
-                <div style={{ flex: 1, overflowY: "auto", padding: "0 10px 12px" }}>
-                  <p className="label-xs" style={{ color: "var(--text-sidebar-muted)", padding: "0 4px", marginBottom: 8 }}>
-                    业务逻辑（只读）
-                  </p>
-                  {Object.keys(richText).length === 0 ? (
-                    <p style={{ fontSize: 12, color: "var(--text-sidebar-muted)", padding: "0 4px", fontStyle: "italic" }}>
-                      暂无业务规则内容
-                    </p>
-                  ) : (
-                    Object.entries(richText).map(([section, blocks]) => (
-                      <div key={section} style={{ marginBottom: 14 }}>
-                        <p style={{ fontSize: 11, fontWeight: 600, color: "var(--amber-200)", letterSpacing: ".04em", textTransform: "uppercase", margin: "0 0 6px 4px" }}>
-                          {section}
-                        </p>
-                        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                          {(blocks as any[]).map((block, i) => {
-                            if (block.type === "paragraph") return (
-                              <p key={i} style={{ fontSize: 12, color: "var(--text-sidebar)", lineHeight: 1.6, margin: 0, padding: "2px 4px" }}>
-                                {block.content}
-                              </p>
-                            );
-                            if (block.type === "list") return (
-                              <ul key={i} style={{ margin: 0, padding: "0 0 0 16px", listStyle: "disc" }}>
-                                {(block.content as any[]).map((item: any, j: number) => (
-                                  <li key={j} style={{ fontSize: 12, color: "var(--text-sidebar)", lineHeight: 1.6, paddingLeft: item.level * 8 }}>
-                                    {item.text}
-                                  </li>
-                                ))}
-                              </ul>
-                            );
-                            if (block.type === "table") return (
-                              <div key={i} style={{ overflowX: "auto", borderRadius: 5, border: "1px solid rgba(255,255,255,.08)" }}>
-                                <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 11 }}>
-                                  <tbody>
-                                    {(block.content as string[][]).map((row, r) => (
-                                      <tr key={r}>
-                                        {row.map((cell, c) => (
-                                          <td key={c} style={{
-                                            padding: "4px 6px", border: "1px solid rgba(255,255,255,.07)",
-                                            color: r === 0 ? "#E8E2DA" : "var(--text-sidebar)",
-                                            background: r === 0 ? "rgba(255,255,255,.06)" : "transparent",
-                                            whiteSpace: "nowrap",
-                                          }}>
-                                            {cell}
-                                          </td>
-                                        ))}
-                                      </tr>
-                                    ))}
-                                  </tbody>
-                                </table>
-                              </div>
-                            );
-                            return null;
-                          })}
-                        </div>
+              <div style={{ flex: 1, overflowY: "auto", padding: "0 12px 12px" }}>
+                <p className="label-xs" style={{ marginBottom: 8 }}>业务逻辑（只读）</p>
+                {Object.keys(richText).length === 0 ? (
+                  <p style={{ fontSize: 12, color: "var(--text-muted)", fontStyle: "italic" }}>暂无业务规则内容</p>
+                ) : (
+                  Object.entries(richText).map(([section, blocks]) => (
+                    <div key={section} style={{ marginBottom: 14 }}>
+                      <p style={{ fontSize: 11, fontWeight: 600, color: "var(--amber-600)", letterSpacing: ".04em", textTransform: "uppercase", margin: "0 0 6px" }}>
+                        {section}
+                      </p>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                        {(blocks as any[]).map((block, i) => {
+                          if (block.type === "paragraph") return (
+                            <p key={i} style={{ fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.6, margin: 0 }}>
+                              {block.content}
+                            </p>
+                          );
+                          if (block.type === "list") return (
+                            <ul key={i} style={{ margin: 0, padding: "0 0 0 16px", listStyle: "disc" }}>
+                              {(block.content as any[]).map((item: any, j: number) => (
+                                <li key={j} style={{ fontSize: 12, color: "var(--text-secondary)", lineHeight: 1.6, paddingLeft: item.level * 8 }}>
+                                  {item.text}
+                                </li>
+                              ))}
+                            </ul>
+                          );
+                          if (block.type === "table") return (
+                            <div key={i} style={{ overflowX: "auto", borderRadius: 5, border: "1px solid var(--border)" }}>
+                              <table style={{ borderCollapse: "collapse", width: "100%", fontSize: 11 }}>
+                                <tbody>
+                                  {(block.content as string[][]).map((row, r) => (
+                                    <tr key={r}>
+                                      {row.map((cell, c) => (
+                                        <td key={c} style={{
+                                          padding: "4px 6px", border: "1px solid var(--border)",
+                                          color: "var(--text-primary)",
+                                          background: r === 0 ? "var(--bg-subtle)" : "transparent",
+                                          fontWeight: r === 0 ? 500 : 400,
+                                          whiteSpace: "nowrap",
+                                        }}>
+                                          {cell}
+                                        </td>
+                                      ))}
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          );
+                          return null;
+                        })}
                       </div>
-                    ))
-                  )}
-                </div>
-
-                {/* Step buttons */}
-                <div style={{
-                  borderTop: "1px solid rgba(255,255,255,.07)",
-                  padding: "10px 10px 12px",
-                  display: "flex", flexDirection: "column", gap: 5, flexShrink: 0,
-                }}>
-                  <p className="label-xs" style={{ color: "var(--text-sidebar-muted)", padding: "0 4px", marginBottom: 4 }}>操作步骤</p>
-
-                  {/* Step 1 */}
-                  <button
-                    onClick={handleSummarize}
-                    disabled={loading || checkpoint !== "idle"}
-                    style={{
-                      display: "flex", alignItems: "center", gap: 8,
-                      padding: "8px 10px", borderRadius: 7, width: "100%",
-                      background: stepDone("idle") ? "rgba(217,119,6,.15)" : "rgba(255,255,255,.05)",
-                      border: "1px solid " + (stepDone("idle") ? "rgba(217,119,6,.3)" : "rgba(255,255,255,.08)"),
-                      cursor: loading || checkpoint !== "idle" ? "default" : "pointer",
-                      opacity: loading || checkpoint !== "idle" ? (stepDone("idle") ? 1 : 0.4) : 1,
-                      transition: "all 120ms", textAlign: "left",
-                    }}
-                  >
-                    <span style={{
-                      width: 18, height: 18, borderRadius: "50%", flexShrink: 0,
-                      background: stepDone("idle") ? "rgba(217,119,6,.4)" : "rgba(255,255,255,.1)",
-                      display: "flex", alignItems: "center", justifyContent: "center",
-                      fontSize: 10, fontWeight: 700,
-                      color: stepDone("idle") ? "#FCD34D" : "var(--text-sidebar-muted)",
-                    }}>
-                      {stepDone("idle") ? "✓" : "1"}
-                    </span>
-                    <span style={{ fontSize: 12.5, color: "var(--text-sidebar)", fontWeight: 500 }}>分析业务逻辑</span>
-                  </button>
-
-                  {/* Step 2 */}
-                  <button
-                    onClick={handleSuggestTables}
-                    disabled={loading || checkpoint !== "summarized"}
-                    style={{
-                      display: "flex", alignItems: "center", gap: 8,
-                      padding: "8px 10px", borderRadius: 7, width: "100%",
-                      background: stepDone("summarized") ? "rgba(217,119,6,.15)" : "rgba(255,255,255,.05)",
-                      border: "1px solid " + (stepDone("summarized") ? "rgba(217,119,6,.3)" : "rgba(255,255,255,.08)"),
-                      cursor: loading || checkpoint !== "summarized" ? "default" : "pointer",
-                      opacity: loading || checkpoint !== "summarized" ? (stepDone("summarized") ? 1 : 0.4) : 1,
-                      transition: "all 120ms", textAlign: "left",
-                    }}
-                  >
-                    <span style={{
-                      width: 18, height: 18, borderRadius: "50%", flexShrink: 0,
-                      background: stepDone("summarized") ? "rgba(217,119,6,.4)" : "rgba(255,255,255,.1)",
-                      display: "flex", alignItems: "center", justifyContent: "center",
-                      fontSize: 10, fontWeight: 700,
-                      color: stepDone("summarized") ? "#FCD34D" : "var(--text-sidebar-muted)",
-                    }}>
-                      {stepDone("summarized") ? "✓" : "2"}
-                    </span>
-                    <span style={{ fontSize: 12.5, color: "var(--text-sidebar)", fontWeight: 500 }}>推荐相关表</span>
-                  </button>
-
-                  {/* Table selector */}
-                  {(checkpoint === "tables_suggested" || checkpoint === "pseudocode_generated") && (
-                    <div style={{
-                      background: "rgba(255,255,255,.03)",
-                      border: "1px solid rgba(255,255,255,.07)",
-                      borderRadius: 7, padding: "8px",
-                    }}>
-                      <input
-                        style={{
-                          width: "100%", background: "rgba(255,255,255,.06)",
-                          border: "1px solid rgba(255,255,255,.1)", borderRadius: 5,
-                          padding: "5px 8px", fontFamily: "var(--font-ui)", fontSize: 12,
-                          color: "var(--text-sidebar)", outline: "none", marginBottom: 6,
-                          boxSizing: "border-box",
-                        }}
-                        placeholder="搜索数据表…"
-                        value={tableQuery}
-                        onChange={(e) => handleSearchTables(e.target.value)}
-                      />
-                      <div style={{ maxHeight: 130, overflowY: "auto", display: "flex", flexDirection: "column", gap: 2 }}>
-                        {tableResults.map((t) => (
-                          <label key={t.table_name} style={{
-                            display: "flex", alignItems: "center", gap: 6, padding: "4px",
-                            borderRadius: 4, cursor: "pointer",
-                            background: selectedTables.includes(t.table_name) ? "rgba(217,119,6,.15)" : "transparent",
-                          }}>
-                            <input
-                              type="checkbox"
-                              style={{ accentColor: "var(--accent)" }}
-                              checked={selectedTables.includes(t.table_name)}
-                              onChange={() => toggleTable(t.table_name)}
-                            />
-                            <span style={{
-                              fontSize: 11.5, color: selectedTables.includes(t.table_name) ? "#FCD34D" : "var(--text-sidebar)",
-                              overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
-                              fontFamily: "var(--font-mono)",
-                            }}>
-                              {t.table_name}
-                            </span>
-                          </label>
-                        ))}
-                      </div>
-                      {selectedTables.length > 0 && (
-                        <p style={{ fontSize: 11, color: "rgba(252,211,77,.8)", marginTop: 5 }}>
-                          已选 {selectedTables.length} 个表
-                        </p>
-                      )}
                     </div>
-                  )}
-
-                  {/* Step 3 */}
-                  <button
-                    onClick={handleGeneratePseudocode}
-                    disabled={loading || checkpoint !== "tables_suggested" || selectedTables.length === 0}
-                    style={{
-                      display: "flex", alignItems: "center", gap: 8,
-                      padding: "8px 10px", borderRadius: 7, width: "100%",
-                      background: checkpoint === "pseudocode_generated" ? "rgba(217,119,6,.15)" : "rgba(255,255,255,.05)",
-                      border: "1px solid " + (checkpoint === "pseudocode_generated" ? "rgba(217,119,6,.3)" : "rgba(255,255,255,.08)"),
-                      cursor: loading || checkpoint !== "tables_suggested" || selectedTables.length === 0 ? "default" : "pointer",
-                      opacity: checkpoint === "pseudocode_generated" ? 1 : (checkpoint !== "tables_suggested" || selectedTables.length === 0 ? 0.4 : 1),
-                      transition: "all 120ms", textAlign: "left",
-                    }}
-                  >
-                    <span style={{
-                      width: 18, height: 18, borderRadius: "50%", flexShrink: 0,
-                      background: checkpoint === "pseudocode_generated" ? "rgba(217,119,6,.4)" : "rgba(255,255,255,.1)",
-                      display: "flex", alignItems: "center", justifyContent: "center",
-                      fontSize: 10, fontWeight: 700,
-                      color: checkpoint === "pseudocode_generated" ? "#FCD34D" : "var(--text-sidebar-muted)",
-                    }}>
-                      {checkpoint === "pseudocode_generated" ? "✓" : "3"}
-                    </span>
-                    <span style={{ fontSize: 12.5, color: "var(--text-sidebar)", fontWeight: 500 }}>生成伪代码</span>
-                  </button>
-                </div>
+                  ))
+                )}
               </div>
             )}
           </div>
 
-          {/* ── Center: Chat ── */}
+          {/* ── Center: Steps bar + Chat ── */}
           <div style={{
             flex: 1, display: "flex", flexDirection: "column",
             background: "var(--bg)", borderRight: "1px solid var(--border)",
             minWidth: 0,
           }}>
-            <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--border)", background: "var(--bg-elevated)", flexShrink: 0 }}>
-              <p className="label-xs">AI 对话</p>
+            {/* Steps horizontal bar */}
+            <div style={{
+              display: "flex", alignItems: "stretch",
+              borderBottom: "1px solid var(--border)",
+              background: "var(--bg-elevated)",
+              flexShrink: 0,
+            }}>
+              {STEP_CONFIG.map((step, idx) => {
+                const done = stepDone(step.id);
+                const active = stepActive(step.id);
+                const canClick = active || (idx > 0 && stepDone(STEP_CONFIG[idx - 1].id) && !done);
+                const bg = done ? step.bgDone : active ? step.bgActive : "transparent";
+                const textColor = done || active ? step.color : "var(--text-muted)";
+
+                return (
+                  <button
+                    key={step.id}
+                    onClick={() => {
+                      if (step.id === "idle") handleSummarize();
+                      else if (step.id === "summarized") handleSuggestTables();
+                      else if (step.id === "tables_suggested") handleGeneratePseudocode();
+                    }}
+                    disabled={loading || (!active && !canClick) || done}
+                    style={{
+                      flex: 1, display: "flex", flexDirection: "column", alignItems: "flex-start",
+                      padding: "10px 14px",
+                      background: bg,
+                      border: "none",
+                      borderRight: idx < STEP_CONFIG.length - 1 ? "1px solid var(--border)" : "none",
+                      borderBottom: active ? `2px solid ${step.color}` : "2px solid transparent",
+                      cursor: done || loading ? "default" : active || canClick ? "pointer" : "default",
+                      transition: "background 150ms",
+                      textAlign: "left",
+                      opacity: !done && !active && !canClick ? 0.45 : 1,
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
+                      <span style={{
+                        width: 18, height: 18, borderRadius: "50%", flexShrink: 0,
+                        background: done ? step.color : active ? step.color : "var(--sand-300)",
+                        display: "flex", alignItems: "center", justifyContent: "center",
+                        fontSize: 10, fontWeight: 700, color: "white",
+                      }}>
+                        {done ? "✓" : idx + 1}
+                      </span>
+                      <span style={{ fontSize: 13, fontWeight: 600, color: textColor }}>
+                        {step.label}
+                      </span>
+                    </div>
+                    <span style={{ fontSize: 11.5, color: done || active ? "var(--text-secondary)" : "var(--text-muted)", paddingLeft: 24 }}>
+                      {step.desc}
+                    </span>
+                  </button>
+                );
+              })}
+
+              {/* Table selection inline when at step 2 */}
+              {checkpoint === "tables_suggested" && (
+                <div style={{
+                  padding: "8px 14px", borderLeft: "1px solid var(--border)",
+                  display: "flex", alignItems: "center", gap: 8, background: "var(--amber-50)",
+                }}>
+                  <input
+                    style={{
+                      background: "var(--bg-elevated)", border: "1px solid var(--border-strong)",
+                      borderRadius: 6, padding: "5px 9px", fontFamily: "var(--font-ui)",
+                      fontSize: 12.5, color: "var(--text-primary)", outline: "none", width: 140,
+                    }}
+                    placeholder="搜索数据表…"
+                    value={tableQuery}
+                    onChange={(e) => handleSearchTables(e.target.value)}
+                  />
+                  <div style={{ display: "flex", flexDirection: "column", gap: 2, maxHeight: 80, overflowY: "auto", minWidth: 120 }}>
+                    {tableResults.slice(0, 6).map((t) => (
+                      <label key={t.table_name} style={{
+                        display: "flex", alignItems: "center", gap: 5, fontSize: 12, cursor: "pointer",
+                        color: selectedTables.includes(t.table_name) ? "var(--amber-600)" : "var(--text-secondary)",
+                      }}>
+                        <input
+                          type="checkbox"
+                          style={{ accentColor: "var(--accent)" }}
+                          checked={selectedTables.includes(t.table_name)}
+                          onChange={() => toggleTable(t.table_name)}
+                        />
+                        <span style={{ fontFamily: "var(--font-mono)", fontSize: 11.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {t.table_name}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  {selectedTables.length > 0 && (
+                    <span style={{ fontSize: 11.5, color: "var(--amber-600)", whiteSpace: "nowrap" }}>
+                      已选 {selectedTables.length}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
-            {/* Messages */}
+            {/* Chat messages */}
             <div style={{ flex: 1, overflowY: "auto", padding: "16px 20px", display: "flex", flexDirection: "column", gap: 14 }}>
               {messages.length === 0 ? (
                 <div style={{ color: "var(--text-muted)", fontSize: 13.5 }}>
-                  点击左侧步骤按钮，或直接输入问题开始对话
+                  点击上方步骤按钮，或直接输入问题开始对话
                 </div>
               ) : (
                 messages.map((m, i) => <ChatBubble key={i} msg={m} />)
@@ -563,7 +502,7 @@ export default function AnalysisPage() {
             </div>
           </div>
 
-          {/* ── Right: Pseudocode editor ── */}
+          {/* ── Right: Pseudocode ── */}
           <div style={{ width: "36%", display: "flex", flexDirection: "column", background: "var(--bg)", minWidth: 0 }}>
             <div style={{
               padding: "10px 16px", borderBottom: "1px solid var(--border)",

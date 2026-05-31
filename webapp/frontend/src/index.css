@@ -36,14 +36,14 @@
   --bg:           var(--sand-100);
   --bg-elevated:  #FFFFFF;
   --bg-subtle:    var(--sand-150);
-  --sidebar-bg:   var(--sand-900);
-  --sidebar-hover:#242220;
-  --sidebar-active:#2E2B27;
+  --sidebar-bg:   #FFFFFF;
+  --sidebar-hover: var(--sand-150);
+  --sidebar-active: var(--amber-100);
   --text-primary:  var(--sand-900);
   --text-secondary:var(--sand-600);
   --text-muted:    var(--sand-400);
-  --text-sidebar:  #E8E2DA;
-  --text-sidebar-muted: #7A756E;
+  --text-sidebar:  var(--sand-800);
+  --text-sidebar-muted: var(--sand-500);
   --accent:        var(--amber-500);
   --accent-hover:  var(--amber-600);
   --accent-light:  var(--amber-100);
@@ -192,6 +192,7 @@ body {
 /* ── Sidebar ───────────────────────────────────────────────────── */
 .sidebar {
   background: var(--sidebar-bg);
+  border-right: 1px solid var(--border);
   width: 252px;
   flex-shrink: 0;
   display: flex;
