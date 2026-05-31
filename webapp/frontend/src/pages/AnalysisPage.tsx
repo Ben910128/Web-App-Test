@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import AppShell from "../components/AppShell";
-import { generatePseudocode, savePseudocode, searchTables, suggestTables, summarize } from "../api/llm";
+import { freeChat, generatePseudocode, savePseudocode, searchTables, suggestTables, summarize } from "../api/llm";
 import type { TableInfo } from "../types";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
@@ -62,6 +62,8 @@ export default function AnalysisPage() {
   const [tableQuery, setTableQuery] = useState("");
   const [tableResults, setTableResults] = useState<TableInfo[]>([]);
   const [selectedTables, setSelectedTables] = useState<string[]>([]);
+  const [userInput, setUserInput] = useState("");
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const addMsg = (role: ChatMessage["role"], content: string) =>
     setMessages((m) => [...m, { role, content }]);
@@ -125,6 +127,29 @@ export default function AnalysisPage() {
       navigate(`/structure/${sessionId}`);
     } catch { setError("保存失败，请重试"); }
     finally { setLoading(false); }
+  };
+
+  const handleSendMessage = async () => {
+    const msg = userInput.trim();
+    if (!msg || !sessionId || loading) return;
+    setUserInput("");
+    addMsg("user", msg);
+    setLoading(true); setError("");
+    try {
+      const res = await freeChat(sessionId, msg);
+      addMsg("assistant", res.data.reply);
+    } catch { setError("发送失败，请重试"); }
+    finally {
+      setLoading(false);
+      inputRef.current?.focus();
+    }
+  };
+
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      handleSendMessage();
+    }
   };
 
   const stepDone = (stepId: string) => {
@@ -303,16 +328,80 @@ export default function AnalysisPage() {
             <div style={{ padding: "10px 14px", borderBottom: "1px solid var(--border)", background: "var(--bg-elevated)" }}>
               <p className="label-xs">AI 对话</p>
             </div>
+
+            {/* Message list */}
             <div style={{ flex: 1, overflowY: "auto", padding: "16px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
               {messages.length === 0 ? (
                 <div style={{ color: "var(--text-muted)", fontSize: 13.5, paddingTop: 8 }}>
-                  点击左侧「分析业务逻辑」开始
+                  点击左侧步骤按钮，或直接输入问题开始对话
                 </div>
               ) : (
                 messages.map((m, i) => <ChatBubble key={i} msg={m} />)
               )}
               {loading && <ThinkingBubble />}
               <div ref={chatEndRef} />
+            </div>
+
+            {/* Input area */}
+            <div style={{
+              borderTop: "1px solid var(--border)",
+              background: "var(--bg-elevated)",
+              padding: "12px 16px",
+              display: "flex", gap: 10, alignItems: "flex-end",
+            }}>
+              <textarea
+                ref={inputRef}
+                value={userInput}
+                onChange={(e) => setUserInput(e.target.value)}
+                onKeyDown={handleInputKeyDown}
+                placeholder="输入问题… (Enter 发送，Shift+Enter 换行)"
+                disabled={!sessionId || loading}
+                rows={1}
+                style={{
+                  flex: 1, resize: "none", outline: "none",
+                  border: "1px solid var(--border-strong)", borderRadius: 8,
+                  padding: "8px 12px",
+                  fontFamily: "var(--font-ui)", fontSize: 13.5, lineHeight: 1.5,
+                  background: "var(--bg)",
+                  color: "var(--text-primary)",
+                  transition: "border-color 150ms, box-shadow 150ms",
+                  maxHeight: 120, overflowY: "auto",
+                }}
+                onFocus={(e) => {
+                  e.target.style.borderColor = "var(--accent)";
+                  e.target.style.boxShadow = "0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent)";
+                }}
+                onBlur={(e) => {
+                  e.target.style.borderColor = "var(--border-strong)";
+                  e.target.style.boxShadow = "none";
+                }}
+                onInput={(e) => {
+                  const el = e.currentTarget;
+                  el.style.height = "auto";
+                  el.style.height = Math.min(el.scrollHeight, 120) + "px";
+                }}
+              />
+              <button
+                onClick={handleSendMessage}
+                disabled={!userInput.trim() || !sessionId || loading}
+                style={{
+                  width: 36, height: 36, borderRadius: 8, flexShrink: 0,
+                  background: !userInput.trim() || !sessionId || loading
+                    ? "var(--bg-subtle)" : "var(--sand-900)",
+                  border: "1px solid " + (!userInput.trim() || !sessionId || loading
+                    ? "var(--border)" : "var(--sand-900)"),
+                  cursor: !userInput.trim() || !sessionId || loading ? "default" : "pointer",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  transition: "all 130ms",
+                }}
+              >
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none"
+                  stroke={!userInput.trim() || !sessionId || loading ? "var(--text-muted)" : "#F5F1EB"}
+                  strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"
+                >
+                  <path d="M2 7h10M7.5 2.5L12 7l-4.5 4.5" />
+                </svg>
+              </button>
             </div>
           </div>
 

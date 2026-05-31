@@ -150,6 +150,47 @@ def generate_pseudocode(
     return {"session_id": session_id, "pseudocode": response}
 
 
+class ChatRequest(BaseModel):
+    message: str
+
+
+@router.post("/sessions/{session_id}/chat")
+def free_chat(
+    session_id: str,
+    req: ChatRequest,
+    employee_id: str = Depends(get_current_employee_id),
+):
+    """Send a free-form user message and get an LLM reply within the session context."""
+    session = _get_owned_session(session_id, employee_id)
+    if not req.message.strip():
+        raise HTTPException(status_code=400, detail="Message cannot be empty")
+
+    append_chat(session_id, role="user", content=req.message.strip(), sessions_dir=_sessions_dir())
+
+    # Build context: session draft fields + recent chat history
+    draft = session.get("draft", {})
+    fields_summary = str(draft.get("fields", {}))[:1000]
+    history = session.get("chat_history", [])[-10:]
+
+    messages = history + [{"role": "user", "content": req.message.strip()}]
+
+    try:
+        response = chat(
+            messages=messages,
+            api_url=settings.llm_api_url or "http://localhost:11434/v1/chat/completions",
+            api_key=settings.llm_api_key,
+            system_prompt=(
+                f"你是一个数据开发助手，帮助分析活动需求文档。\n"
+                f"当前活动字段摘要：\n{fields_summary}"
+            ),
+        )
+    except Exception as e:
+        response = f"[LLM 暂时不可用：{str(e)[:80]}]"
+
+    append_chat(session_id, role="assistant", content=response, sessions_dir=_sessions_dir())
+    return {"reply": response}
+
+
 @router.post("/sessions/{session_id}/pseudocode")
 def save_confirmed_pseudocode(
     session_id: str,

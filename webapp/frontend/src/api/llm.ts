@@ -16,3 +16,6 @@ export const savePseudocode = (sessionId: string, content: string) =>
 
 export const searchTables = (q: string) =>
   client.get<import("../types").TableInfo[]>(`/api/dictionary/tables?q=${encodeURIComponent(q)}`);
+
+export const freeChat = (sessionId: string, message: string) =>
+  client.post<{ reply: string }>(`/api/llm/sessions/${sessionId}/chat`, { message });
