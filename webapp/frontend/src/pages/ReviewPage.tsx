@@ -359,7 +359,7 @@ export default function ReviewPage() {
               <div className="animate-fade-in">
                 {parseErrors.length > 0 && (
                   <div style={{
-                    marginBottom: 16, padding: "12px 14px",
+                    marginBottom: 10, padding: "8px 10px",
                     background: "#FEFCE8", border: "1px solid #FEF08A", borderRadius: 10, fontSize: 13,
                   }}>
                     <p style={{ fontWeight: 600, color: "#A16207", margin: "0 0 6px", fontSize: 12 }}>⚠ 解析警告</p>
@@ -378,11 +378,11 @@ export default function ReviewPage() {
                 )}
 
                 {Object.keys(sections).length > 0 && (
-                  <div style={{ marginBottom: 18 }}>
-                    <p className="label-xs" style={{ marginBottom: 8 }}>识别分区</p>
+                  <div style={{ marginBottom: 12 }}>
+                    <p className="label-xs" style={{ marginBottom: 6 }}>识别分区</p>
                     <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                       {Object.entries(sections).map(([key, val]) => (
-                        <span key={key} className="badge badge-muted" style={{ fontFamily: "var(--font-mono)", fontSize: 11.5 }}>
+                        <span key={key} className="badge badge-muted" style={{ fontFamily: "var(--font-mono)", fontSize: 11 }}>
                           {key} · {val}
                         </span>
                       ))}
@@ -390,29 +390,29 @@ export default function ReviewPage() {
                   </div>
                 )}
 
-                <div style={{ marginBottom: 10, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                <div style={{ marginBottom: 6, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                   <p className="label-xs">字段列表</p>
                   {correctedCount > 0 && (
                     <span style={{ fontSize: 12, color: "var(--amber-600)" }}>{correctedCount} 处待保存</span>
                   )}
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
                   {fieldEntries.map(([name, field], i) => (
                     <div
                       key={name}
                       className={`card animate-fade-up stagger-${Math.min(i + 1, 5)}`}
                       style={{
-                        padding: "12px 14px",
+                        padding: "7px 10px",
                         border: field.is_corrected ? "1px solid #FDE68A" : "1px solid var(--border)",
                       }}
                     >
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 7 }}>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
                         <span style={{ fontSize: 12.5, fontWeight: 500, color: "var(--text-secondary)", fontFamily: "var(--font-mono)" }}>
                           {name}
                         </span>
                         <span style={{
-                          fontSize: 11, padding: "2px 7px", borderRadius: 99,
+                          fontSize: 10, padding: "1px 5px", borderRadius: 99,
                           background: field.is_corrected ? "#FEF9C3" : "var(--bg-subtle)",
                           color: field.is_corrected ? "#A16207" : "var(--text-muted)",
                         }}>
@@ -421,7 +421,7 @@ export default function ReviewPage() {
                       </div>
                       <input
                         className="input input-sm"
-                        style={{ background: "var(--bg)" }}
+                        style={{ background: "var(--bg)", padding: "4px 8px", fontSize: 12.5 }}
                         value={String(field.confirmed_value ?? "")}
                         onChange={(e) => handleFieldChange(name, e.target.value)}
                         placeholder="（空）"

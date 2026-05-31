@@ -169,6 +169,7 @@ def confirm_parsed(session_id: str):
         "fields": draft.get("fields", {}),
         "sections_summary": draft.get("sections_summary", {}),
         "parse_errors": draft.get("parse_errors", []),
+        "rich_text": draft.get("rich_text", {}),
     }
     (campaign_dir / "Prg" / "parsed.json").write_text(
         json.dumps(parsed_data, ensure_ascii=False, indent=2)

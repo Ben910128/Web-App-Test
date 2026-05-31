@@ -94,7 +94,7 @@ def list_user_campaigns(workspace_path: Path, employee_id: str) -> list:
     for meta_file in workspace_path.glob("*/metadata.json"):
         try:
             meta = json.loads(meta_file.read_text(encoding="utf-8"))
-            if meta.get("employee_id") == employee_id:
+            if meta.get("employee_id") == employee_id and not meta.get("hidden", False):
                 campaigns.append(meta)
         except Exception:
             continue

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import AppShell from "../components/AppShell";
-import { listCampaigns } from "../api/tasks";
+import { listCampaigns, hideCampaign } from "../api/tasks";
 import { useAuthStore } from "../store/authStore";
 import type { Campaign } from "../types";
 
@@ -48,17 +48,21 @@ function EmptyState({ onNew }: { onNew: () => void }) {
   );
 }
 
-function CampaignCard({ campaign, onClick }: { campaign: Campaign; onClick: () => void }) {
+function CampaignCard({ campaign, onClick, onHide }: { campaign: Campaign; onClick: () => void; onHide: (id: string) => void }) {
   const cfg = STAGE_CONFIG[campaign.stage] ?? { label: campaign.stage, badge: "badge-muted", icon: "·" };
   const date = new Date(campaign.created_at);
   const dateStr = date.toLocaleDateString("zh-CN", { month: "short", day: "numeric" });
   const timeStr = date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+  const [showDelete, setShowDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   return (
     <div
       className="card card-interactive animate-fade-up"
       onClick={onClick}
-      style={{ padding: "16px 20px", display: "flex", alignItems: "center", gap: 16 }}
+      onMouseEnter={() => setShowDelete(true)}
+      onMouseLeave={() => setShowDelete(false)}
+      style={{ padding: "16px 20px", display: "flex", alignItems: "center", gap: 16, position: "relative" }}
     >
       <div style={{
         width: 40, height: 40, borderRadius: 10, flexShrink: 0,
@@ -77,6 +81,35 @@ function CampaignCard({ campaign, onClick }: { campaign: Campaign; onClick: () =
         </div>
       </div>
       <span className={`badge ${cfg.badge}`}>{cfg.label}</span>
+      {showDelete && (
+        <button
+          onClick={async (e) => {
+            e.stopPropagation();
+            if (!window.confirm(`确认隐藏活动 ${campaign.campaign_id}？\n（数据不会被删除）`)) return;
+            setDeleting(true);
+            try {
+              await hideCampaign(campaign.campaign_id);
+              onHide(campaign.campaign_id);
+            } catch { /* noop */ }
+            finally { setDeleting(false); }
+          }}
+          disabled={deleting}
+          style={{
+            background: "none", border: "none", cursor: "pointer",
+            color: "var(--text-muted)", padding: 4, borderRadius: 5,
+            transition: "color 120ms", flexShrink: 0,
+          }}
+          title="隐藏活动"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="3 6 5 6 21 6"/>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+            <path d="M10 11v6"/>
+            <path d="M14 11v6"/>
+            <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+          </svg>
+        </button>
+      )}
       <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="var(--text-muted)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
         <path d="M5 3l4 4-4 4"/>
       </svg>
@@ -97,6 +130,8 @@ export default function TaskListPage() {
       .catch(() => setCampaigns([]))
       .finally(() => setLoading(false));
   }, [employeeId, navigate]);
+
+  const handleHide = (id: string) => setCampaigns(prev => prev.filter(c => c.campaign_id !== id));
 
   return (
     <AppShell>
@@ -140,6 +175,7 @@ export default function TaskListPage() {
                   <CampaignCard
                     campaign={c}
                     onClick={() => navigate(`/review/${c.campaign_id}`)}
+                    onHide={handleHide}
                   />
                 </div>
               ))}
