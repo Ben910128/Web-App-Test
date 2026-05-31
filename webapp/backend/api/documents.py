@@ -140,11 +140,22 @@ def confirm_parsed(session_id: str):
 
     employee_id = session["employee_id"]
 
-    # Determine next sequence number by counting existing campaigns
-    existing = list_user_campaigns(_workspace_dir(), employee_id)
-    seq = len(existing) + 1
+    # Determine next sequence number by scanning disk (not filtered list),
+    # so hidden campaigns don't cause sequence collisions.
+    import re as _re
+    from datetime import datetime as _dt
+    month = _dt.now().strftime("%Y%m")
+    workspace = _workspace_dir()
+    existing_seqs = []
+    if workspace.exists():
+        for d in workspace.iterdir():
+            if d.is_dir():
+                m = _re.match(rf"CAMP_{month}_(\d+)", d.name)
+                if m:
+                    existing_seqs.append(int(m.group(1)))
+    seq = max(existing_seqs, default=0) + 1
     campaign_id = make_campaign_id(seq)
-    campaign_dir = _workspace_dir() / campaign_id
+    campaign_dir = workspace / campaign_id
 
     meta = create_campaign_directory(
         campaign_dir,

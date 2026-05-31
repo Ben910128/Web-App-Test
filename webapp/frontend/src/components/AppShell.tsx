@@ -62,14 +62,23 @@ export default function AppShell({ children }: AppShellProps) {
   const location = useLocation();
   const { employeeId, clearAuth } = useAuthStore();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
 
-  useEffect(() => {
+  const refreshCampaigns = () => {
     if (!employeeId) return;
     listCampaigns(employeeId)
       .then((r) => setCampaigns(r.data))
       .catch(() => {});
+  };
+
+  useEffect(() => {
+    refreshCampaigns();
   }, [employeeId, location.pathname]);
+
+  useEffect(() => {
+    window.addEventListener("campaign-hidden", refreshCampaigns);
+    return () => window.removeEventListener("campaign-hidden", refreshCampaigns);
+  }, [employeeId]);
 
   const handleLogout = () => { clearAuth(); navigate("/"); };
   const isOnCampaign = (id: string) => location.pathname.includes(id);

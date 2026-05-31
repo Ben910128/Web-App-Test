@@ -90,6 +90,8 @@ function CampaignCard({ campaign, onClick, onHide }: { campaign: Campaign; onCli
             try {
               await hideCampaign(campaign.campaign_id);
               onHide(campaign.campaign_id);
+              // Notify AppShell sidebar to refresh
+              window.dispatchEvent(new CustomEvent("campaign-hidden", { detail: campaign.campaign_id }));
             } catch { /* noop */ }
             finally { setDeleting(false); }
           }}
