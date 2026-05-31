@@ -1,9 +1,14 @@
 import json
+import re
+import shutil
 import tempfile
 from pathlib import Path
 
-from fastapi import APIRouter, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
+
+from api.deps import get_current_employee_id
 
 from config import settings
 from word_config.field_map import FIELD_MAP
@@ -127,7 +132,6 @@ def confirm_parsed(session_id: str):
     draft = session.get("draft", {})
 
     # Copy original .docx to Doc/ keeping the original filename
-    import shutil
     original_filename = draft.get("filename", "original.docx")
     src_docx = _sessions_dir() / session_id / Path(original_filename).name
     if src_docx.exists():
@@ -152,3 +156,60 @@ def confirm_parsed(session_id: str):
         "campaign_dir": str(campaign_dir),
         "session_id": session_id,
     }
+
+
+_CAMPAIGN_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+
+
+def _resolve_campaign(campaign_id: str, employee_id: str) -> Path:
+    """Resolve and validate a campaign directory, checking ownership."""
+    if not _CAMPAIGN_ID_RE.match(campaign_id):
+        raise HTTPException(status_code=400, detail="Invalid campaign_id")
+    if not settings.workspace_dir:
+        raise HTTPException(status_code=500, detail="WORKSPACE_DIR not configured")
+    workspace = Path(settings.workspace_dir).resolve()
+    campaign_dir = (workspace / campaign_id).resolve()
+    if not str(campaign_dir).startswith(str(workspace)):
+        raise HTTPException(status_code=400, detail="Invalid campaign_id")
+    if not campaign_dir.is_dir():
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    # Ownership check via metadata.json
+    meta_path = campaign_dir / "metadata.json"
+    if meta_path.exists():
+        meta = json.loads(meta_path.read_text())
+        if meta.get("employee_id") != employee_id:
+            raise HTTPException(status_code=403, detail="Access denied")
+    return campaign_dir
+
+
+@router.get("/campaigns/{campaign_id}/parsed")
+def get_campaign_parsed(
+    campaign_id: str,
+    employee_id: str = Depends(get_current_employee_id),
+):
+    """Return parsed.json for an existing campaign."""
+    campaign_dir = _resolve_campaign(campaign_id, employee_id)
+    parsed_path = campaign_dir / "Doc" / "parsed.json"
+    if not parsed_path.exists():
+        raise HTTPException(status_code=404, detail="parsed.json not found")
+    return json.loads(parsed_path.read_text(encoding="utf-8"))
+
+
+@router.get("/campaigns/{campaign_id}/docx")
+def get_campaign_docx(
+    campaign_id: str,
+    employee_id: str = Depends(get_current_employee_id),
+):
+    """Serve the original Word document from Doc/."""
+    campaign_dir = _resolve_campaign(campaign_id, employee_id)
+    doc_dir = campaign_dir / "Doc"
+    docx_files = list(doc_dir.glob("*.docx"))
+    if not docx_files:
+        raise HTTPException(status_code=404, detail="No Word document found in Doc/")
+    # Return the first .docx (there should only be one)
+    docx_path = docx_files[0]
+    return FileResponse(
+        path=str(docx_path),
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        filename=docx_path.name,
+    )

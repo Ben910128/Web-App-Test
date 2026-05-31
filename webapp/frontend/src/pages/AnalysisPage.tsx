@@ -1,14 +1,57 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import AppShell from "../components/AppShell";
 import { generatePseudocode, savePseudocode, searchTables, suggestTables, summarize } from "../api/llm";
 import type { TableInfo } from "../types";
 
 type ChatMessage = { role: "user" | "assistant"; content: string };
 type Checkpoint = "idle" | "summarized" | "tables_suggested" | "pseudocode_generated";
 
+
+function ThinkingBubble() {
+  return (
+    <div style={{ display: "flex", justifyContent: "flex-start", padding: "2px 0" }}>
+      <div style={{
+        background: "var(--bg-subtle)", border: "1px solid var(--border)",
+        borderRadius: "16px 16px 16px 4px",
+        padding: "10px 14px", display: "flex", gap: 4, alignItems: "center",
+      }}>
+        <span className="dot" /><span className="dot" /><span className="dot" />
+      </div>
+    </div>
+  );
+}
+
+function ChatBubble({ msg }: { msg: ChatMessage }) {
+  const isUser = msg.role === "user";
+  return (
+    <div style={{ display: "flex", justifyContent: isUser ? "flex-end" : "flex-start" }}>
+      {!isUser && (
+        <div style={{
+          width: 26, height: 26, borderRadius: "50%", flexShrink: 0,
+          background: "linear-gradient(135deg, #D97706, #92400E)",
+          display: "flex", alignItems: "center", justifyContent: "center",
+          fontSize: 11, fontWeight: 700, color: "white", marginRight: 8, marginTop: 2,
+        }}>A</div>
+      )}
+      <div style={{
+        maxWidth: "78%", padding: "10px 14px",
+        borderRadius: isUser ? "16px 16px 4px 16px" : "16px 16px 16px 4px",
+        background: isUser ? "var(--sand-900)" : "var(--bg-elevated)",
+        border: isUser ? "none" : "1px solid var(--border)",
+        color: isUser ? "#F5F1EB" : "var(--text-primary)",
+        fontSize: 13.5, lineHeight: 1.65, whiteSpace: "pre-wrap",
+      }}>
+        {msg.content}
+      </div>
+    </div>
+  );
+}
+
 export default function AnalysisPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
+  const chatEndRef = useRef<HTMLDivElement>(null);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [pseudocode, setPseudocode] = useState("");
@@ -16,23 +59,25 @@ export default function AnalysisPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // Table selection state
   const [tableQuery, setTableQuery] = useState("");
   const [tableResults, setTableResults] = useState<TableInfo[]>([]);
   const [selectedTables, setSelectedTables] = useState<string[]>([]);
-  const [searchingTables, setSearchingTables] = useState(false);
 
-  const addMessage = (role: ChatMessage["role"], content: string) =>
+  const addMsg = (role: ChatMessage["role"], content: string) =>
     setMessages((m) => [...m, { role, content }]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, loading]);
 
   const handleSummarize = async () => {
     if (!sessionId) return;
     setLoading(true); setError("");
     try {
       const res = await summarize(sessionId);
-      addMessage("assistant", res.data.summary);
+      addMsg("assistant", res.data.summary);
       setCheckpoint("summarized");
-    } catch { setError("Failed to analyze logic."); }
+    } catch { setError("分析失败，请重试"); }
     finally { setLoading(false); }
   };
 
@@ -41,22 +86,20 @@ export default function AnalysisPage() {
     setLoading(true); setError("");
     try {
       const res = await suggestTables(sessionId);
-      addMessage("assistant", res.data.suggestion);
+      addMsg("assistant", res.data.suggestion);
       setCheckpoint("tables_suggested");
-      // Pre-populate table search
       const all = await searchTables("");
       setTableResults(all.data);
-    } catch { setError("Failed to suggest tables."); }
+    } catch { setError("推荐表失败，请重试"); }
     finally { setLoading(false); }
   };
 
   const handleSearchTables = async (q: string) => {
     setTableQuery(q);
-    setSearchingTables(true);
     try {
       const res = await searchTables(q);
       setTableResults(res.data);
-    } catch { /* ignore search errors */ } finally { setSearchingTables(false); }
+    } catch { /* noop */ }
   };
 
   const toggleTable = (name: string) =>
@@ -68,9 +111,9 @@ export default function AnalysisPage() {
     try {
       const res = await generatePseudocode(sessionId, selectedTables);
       setPseudocode(res.data.pseudocode);
-      addMessage("assistant", "Pseudocode generated. Review and edit in the right panel.");
+      addMsg("assistant", `伪代码已生成，请在右侧面板中检查并按需修改。\n\n已选用 ${selectedTables.length} 个数据表：${selectedTables.join("、")}`);
       setCheckpoint("pseudocode_generated");
-    } catch { setError("Failed to generate pseudocode."); }
+    } catch { setError("生成失败，请重试"); }
     finally { setLoading(false); }
   };
 
@@ -80,122 +123,226 @@ export default function AnalysisPage() {
     try {
       await savePseudocode(sessionId, pseudocode);
       navigate(`/structure/${sessionId}`);
-    } catch { setError("Failed to save pseudocode."); }
+    } catch { setError("保存失败，请重试"); }
     finally { setLoading(false); }
   };
 
+  const stepDone = (stepId: string) => {
+    const order: Checkpoint[] = ["idle", "summarized", "tables_suggested", "pseudocode_generated"];
+    const stepCheckpoint = { idle: "summarized", summarized: "tables_suggested", tables_suggested: "pseudocode_generated" } as Record<string, Checkpoint>;
+    const target = stepCheckpoint[stepId];
+    if (!target) return false;
+    return order.indexOf(checkpoint) > order.indexOf(target);
+  };
+
+  const stepActive = (stepId: string) => checkpoint === stepId;
+
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-      {/* Header */}
-      <div className="bg-white border-b border-gray-200 px-6 py-3 flex items-center justify-between">
-        <button onClick={() => navigate("/tasks")} className="text-sm text-gray-500 hover:text-gray-700">← Back</button>
-        <h1 className="text-sm font-semibold text-gray-800">Logic Analysis & Pseudocode</h1>
-        <button
-          onClick={handleSave}
-          disabled={checkpoint !== "pseudocode_generated" || loading}
-          className="bg-green-600 hover:bg-green-700 disabled:bg-gray-300 text-white text-sm px-4 py-1.5 rounded-lg"
-        >
-          Save & Continue →
-        </button>
-      </div>
-
-      {error && <div className="bg-red-50 text-red-700 text-sm px-6 py-2">{error}</div>}
-
-      {/* Three panels */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* Left: Action buttons + table selection */}
-        <div className="w-56 border-r border-gray-200 bg-white p-4 flex flex-col gap-3 overflow-y-auto">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Steps</p>
-
+    <AppShell>
+      <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+        {/* Topbar */}
+        <div className="topbar">
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <button className="btn btn-ghost btn-sm" onClick={() => navigate("/tasks")} style={{ gap: 5 }}>
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M8 2.5L3.5 6.5 8 10.5"/>
+              </svg>
+              返回
+            </button>
+            <div style={{ width: 1, height: 16, background: "var(--border-strong)" }} />
+            <span style={{ fontSize: 13.5, fontWeight: 500, color: "var(--text-primary)" }}>
+              逻辑分析 & 伪代码生成
+            </span>
+          </div>
           <button
-            onClick={handleSummarize}
-            disabled={loading || checkpoint !== "idle"}
-            className="w-full text-left text-sm bg-blue-50 hover:bg-blue-100 disabled:opacity-50 text-blue-700 px-3 py-2 rounded-lg"
+            className="btn btn-accent btn-sm"
+            onClick={handleSave}
+            disabled={checkpoint !== "pseudocode_generated" || loading}
           >
-            1. Analyze Logic
-          </button>
-
-          <button
-            onClick={handleSuggestTables}
-            disabled={loading || checkpoint !== "summarized"}
-            className="w-full text-left text-sm bg-blue-50 hover:bg-blue-100 disabled:opacity-50 text-blue-700 px-3 py-2 rounded-lg"
-          >
-            2. Suggest Tables
-          </button>
-
-          {checkpoint === "tables_suggested" && (
-            <div>
-              <input
-                value={tableQuery}
-                onChange={(e) => handleSearchTables(e.target.value)}
-                placeholder="Search tables…"
-                className="w-full text-xs border border-gray-300 rounded px-2 py-1 mb-2"
-              />
-              {searchingTables && <p className="text-xs text-gray-400 mb-1">Searching…</p>}
-              <div className="space-y-1 max-h-48 overflow-y-auto">
-                {tableResults.map((t) => (
-                  <label key={t.table_name} className="flex items-center gap-2 text-xs cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={selectedTables.includes(t.table_name)}
-                      onChange={() => toggleTable(t.table_name)}
-                    />
-                    <span className="truncate" title={t.description}>{t.table_name}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <button
-            onClick={handleGeneratePseudocode}
-            disabled={loading || checkpoint !== "tables_suggested" || selectedTables.length === 0}
-            className="w-full text-left text-sm bg-purple-50 hover:bg-purple-100 disabled:opacity-50 text-purple-700 px-3 py-2 rounded-lg"
-          >
-            3. Generate Pseudocode
-            {selectedTables.length > 0 && <span className="ml-1 text-purple-500">({selectedTables.length})</span>}
+            保存并生成 Notebook →
           </button>
         </div>
 
-        {/* Center: LLM chat */}
-        <div className="flex-1 flex flex-col overflow-hidden border-r border-gray-200">
-          <div className="flex-1 overflow-y-auto p-4 space-y-3">
-            {messages.length === 0 ? (
-              <p className="text-sm text-gray-400">Click "Analyze Logic" to start.</p>
-            ) : (
-              messages.map((m, i) => (
-                <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-                  <div className={`max-w-xs rounded-xl px-3 py-2 text-sm whitespace-pre-wrap ${
-                    m.role === "user"
-                      ? "bg-blue-600 text-white"
-                      : "bg-gray-100 text-gray-800"
-                  }`}>
-                    {m.content}
-                  </div>
+        {error && (
+          <div style={{ padding: "8px 20px", background: "#FEF2F2", borderBottom: "1px solid #FECACA", fontSize: 13, color: "#DC2626" }}>
+            ⚠ {error}
+          </div>
+        )}
+
+        {/* Three-panel layout */}
+        <div style={{ flex: 1, display: "flex", overflow: "hidden" }}>
+
+          {/* Left: Steps + Table selection — dark panel */}
+          <div style={{
+            width: 240, flexShrink: 0, background: "var(--sidebar-bg)",
+            display: "flex", flexDirection: "column", padding: "16px 12px",
+            gap: 6, borderRight: "1px solid rgba(255,255,255,.06)", overflowY: "auto",
+          }}>
+            <p className="label-xs" style={{ color: "var(--text-sidebar-muted)", padding: "0 4px", marginBottom: 4 }}>
+              操作步骤
+            </p>
+
+            {/* Step 1 */}
+            <button
+              className={`step-item ${stepDone("idle") ? "done" : ""} ${stepActive("idle") ? "current" : ""}`}
+              onClick={handleSummarize}
+              disabled={loading || checkpoint !== "idle"}
+            >
+              <div style={{
+                width: 22, height: 22, borderRadius: "50%", flexShrink: 0,
+                background: stepDone("idle") ? "rgba(217,119,6,.3)" : "rgba(255,255,255,.08)",
+                display: "flex", alignItems: "center", justifyContent: "center",
+                fontSize: 11, fontWeight: 600, color: stepDone("idle") ? "#FCD34D" : "var(--text-sidebar-muted)",
+              }}>
+                {stepDone("idle") ? "✓" : "1"}
+              </div>
+              <div>
+                <div style={{ fontSize: 13, color: "var(--text-sidebar)", fontWeight: 500 }}>分析业务逻辑</div>
+                <div style={{ fontSize: 11.5, color: "var(--text-sidebar-muted)", marginTop: 1 }}>LLM 梳理活动规则</div>
+              </div>
+            </button>
+
+            {/* Step 2 */}
+            <button
+              className={`step-item ${stepDone("summarized") ? "done" : ""} ${stepActive("summarized") ? "current" : ""}`}
+              onClick={handleSuggestTables}
+              disabled={loading || checkpoint !== "summarized"}
+            >
+              <div style={{
+                width: 22, height: 22, borderRadius: "50%", flexShrink: 0,
+                background: stepDone("summarized") ? "rgba(217,119,6,.3)" : "rgba(255,255,255,.08)",
+                display: "flex", alignItems: "center", justifyContent: "center",
+                fontSize: 11, fontWeight: 600, color: stepDone("summarized") ? "#FCD34D" : "var(--text-sidebar-muted)",
+              }}>
+                {stepDone("summarized") ? "✓" : "2"}
+              </div>
+              <div>
+                <div style={{ fontSize: 13, color: "var(--text-sidebar)", fontWeight: 500 }}>推荐相关表</div>
+                <div style={{ fontSize: 11.5, color: "var(--text-sidebar-muted)", marginTop: 1 }}>选择数据源</div>
+              </div>
+            </button>
+
+            {/* Table selector */}
+            {(checkpoint === "tables_suggested" || checkpoint === "pseudocode_generated") && (
+              <div style={{
+                background: "rgba(255,255,255,.04)",
+                border: "1px solid rgba(255,255,255,.07)",
+                borderRadius: 9, padding: "10px", marginTop: 2,
+              }}>
+                <input
+                  className="input input-sm"
+                  style={{ background: "rgba(255,255,255,.06)", border: "1px solid rgba(255,255,255,.1)", color: "var(--text-sidebar)", fontSize: 12.5, marginBottom: 8 }}
+                  placeholder="搜索数据表…"
+                  value={tableQuery}
+                  onChange={(e) => handleSearchTables(e.target.value)}
+                />
+                <div style={{ maxHeight: 160, overflowY: "auto", display: "flex", flexDirection: "column", gap: 3 }}>
+                  {tableResults.map((t) => (
+                    <label key={t.table_name} style={{
+                      display: "flex", alignItems: "center", gap: 7, padding: "5px 4px",
+                      borderRadius: 5, cursor: "pointer",
+                      background: selectedTables.includes(t.table_name) ? "rgba(217,119,6,.15)" : "transparent",
+                      transition: "background 100ms",
+                    }}>
+                      <input
+                        type="checkbox"
+                        style={{ accentColor: "var(--accent)" }}
+                        checked={selectedTables.includes(t.table_name)}
+                        onChange={() => toggleTable(t.table_name)}
+                      />
+                      <span style={{
+                        fontSize: 12, color: selectedTables.includes(t.table_name) ? "#FCD34D" : "var(--text-sidebar)",
+                        overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                        fontFamily: "var(--font-mono)",
+                      }} title={t.description}>
+                        {t.table_name}
+                      </span>
+                    </label>
+                  ))}
+                  {tableResults.length === 0 && (
+                    <p style={{ fontSize: 12, color: "var(--text-sidebar-muted)", textAlign: "center", padding: "8px 0" }}>
+                      暂无结果
+                    </p>
+                  )}
                 </div>
-              ))
-            )}
-            {loading && (
-              <div className="flex justify-start">
-                <div className="bg-gray-100 text-gray-500 text-sm px-3 py-2 rounded-xl animate-pulse">Thinking…</div>
+                {selectedTables.length > 0 && (
+                  <p style={{ fontSize: 11.5, color: "var(--amber-200)", marginTop: 6, margin: "6px 0 0" }}>
+                    已选 {selectedTables.length} 个表
+                  </p>
+                )}
               </div>
             )}
-          </div>
-        </div>
 
-        {/* Right: Pseudocode editor */}
-        <div className="w-2/5 flex flex-col overflow-hidden">
-          <div className="px-4 py-2 border-b border-gray-200 bg-white">
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Pseudocode</p>
+            {/* Step 3 */}
+            <button
+              className={`step-item ${checkpoint === "pseudocode_generated" ? "done" : ""}`}
+              onClick={handleGeneratePseudocode}
+              disabled={loading || checkpoint !== "tables_suggested" || selectedTables.length === 0}
+            >
+              <div style={{
+                width: 22, height: 22, borderRadius: "50%", flexShrink: 0,
+                background: checkpoint === "pseudocode_generated" ? "rgba(217,119,6,.3)" : "rgba(255,255,255,.08)",
+                display: "flex", alignItems: "center", justifyContent: "center",
+                fontSize: 11, fontWeight: 600,
+                color: checkpoint === "pseudocode_generated" ? "#FCD34D" : "var(--text-sidebar-muted)",
+              }}>
+                {checkpoint === "pseudocode_generated" ? "✓" : "3"}
+              </div>
+              <div>
+                <div style={{ fontSize: 13, color: "var(--text-sidebar)", fontWeight: 500 }}>生成伪代码</div>
+                <div style={{ fontSize: 11.5, color: "var(--text-sidebar-muted)", marginTop: 1 }}>字段级精确描述</div>
+              </div>
+            </button>
           </div>
-          <textarea
-            value={pseudocode}
-            onChange={(e) => setPseudocode(e.target.value)}
-            placeholder="Pseudocode will appear here after Step 3…"
-            className="flex-1 resize-none p-4 text-sm font-mono bg-gray-50 focus:outline-none focus:bg-white"
-          />
+
+          {/* Center: Chat */}
+          <div style={{
+            flex: 1, display: "flex", flexDirection: "column",
+            background: "var(--bg)", borderRight: "1px solid var(--border)",
+          }}>
+            <div style={{ padding: "10px 14px", borderBottom: "1px solid var(--border)", background: "var(--bg-elevated)" }}>
+              <p className="label-xs">AI 对话</p>
+            </div>
+            <div style={{ flex: 1, overflowY: "auto", padding: "16px 20px", display: "flex", flexDirection: "column", gap: 12 }}>
+              {messages.length === 0 ? (
+                <div style={{ color: "var(--text-muted)", fontSize: 13.5, paddingTop: 8 }}>
+                  点击左侧「分析业务逻辑」开始
+                </div>
+              ) : (
+                messages.map((m, i) => <ChatBubble key={i} msg={m} />)
+              )}
+              {loading && <ThinkingBubble />}
+              <div ref={chatEndRef} />
+            </div>
+          </div>
+
+          {/* Right: Pseudocode editor */}
+          <div style={{ width: "38%", display: "flex", flexDirection: "column", background: "var(--bg)" }}>
+            <div style={{
+              padding: "10px 16px", borderBottom: "1px solid var(--border)",
+              background: "var(--bg-elevated)", display: "flex", alignItems: "center", justifyContent: "space-between",
+            }}>
+              <p className="label-xs">伪代码</p>
+              {pseudocode && (
+                <span className="badge badge-green" style={{ fontSize: 11 }}>已生成</span>
+              )}
+            </div>
+            <textarea
+              value={pseudocode}
+              onChange={(e) => setPseudocode(e.target.value)}
+              placeholder={"步骤三完成后，伪代码将显示在此处…\n\n可直接编辑修改"}
+              style={{
+                flex: 1, resize: "none",
+                padding: "16px 18px",
+                fontFamily: "var(--font-mono)", fontSize: 12.5, lineHeight: 1.7,
+                background: "var(--bg-subtle)",
+                border: "none", outline: "none",
+                color: "var(--text-primary)",
+              }}
+            />
+          </div>
         </div>
       </div>
-    </div>
+    </AppShell>
   );
 }

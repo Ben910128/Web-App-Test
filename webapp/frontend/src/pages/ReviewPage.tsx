@@ -1,52 +1,113 @@
 import DOMPurify from "dompurify";
 import mammoth from "mammoth";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { confirmParsed, updateField, uploadDocument } from "../api/documents";
+import AppShell from "../components/AppShell";
+import {
+  confirmParsed,
+  getCampaignDocxUrl,
+  getCampaignParsed,
+  updateField,
+  uploadDocument,
+} from "../api/documents";
 import { useAuthStore } from "../store/authStore";
 import type { ParsedField, UploadResponse } from "../types";
+
+const FIELD_TYPE_LABEL: Record<string, string> = {
+  checkbox: "✓ 复选框",
+  dropdown: "▾ 下拉",
+  text: "Aa 文本",
+};
+
+type LoadState = "empty" | "loading" | "loaded" | "error";
 
 export default function ReviewPage() {
   const { campaignId } = useParams<{ campaignId: string }>();
   const isNew = campaignId === "new";
   const navigate = useNavigate();
   const employeeId = useAuthStore((s) => s.employeeId);
+  const { token } = useAuthStore();
 
   const [docHtml, setDocHtml] = useState("");
+  const [docFilename, setDocFilename] = useState("");
   const [sessionId, setSessionId] = useState("");
   const [fields, setFields] = useState<Record<string, ParsedField>>({});
   const [sections, setSections] = useState<Record<string, string>>({});
   const [parseErrors, setParseErrors] = useState<{ field: string; reason: string }[]>([]);
-  const [uploading, setUploading] = useState(false);
+  const [loadState, setLoadState] = useState<LoadState>(isNew ? "empty" : "loading");
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
   const debounceTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
+  // ── Load existing campaign on mount ──────────────────────────────
+  useEffect(() => {
+    if (isNew || !campaignId) return;
+    setLoadState("loading");
+
+    const loadExisting = async () => {
+      try {
+        // 1. Load parsed fields
+        const parsedRes = await getCampaignParsed(campaignId);
+        const data = parsedRes.data as any;
+        setFields(data.fields ?? {});
+        setSections(data.sections_summary ?? {});
+        setParseErrors(data.parse_errors ?? []);
+
+        // 2. Fetch docx and convert to HTML preview
+        const docxUrl = getCampaignDocxUrl(campaignId);
+        const docxRes = await fetch(docxUrl, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (docxRes.ok) {
+          const arrayBuffer = await docxRes.arrayBuffer();
+          const { value: rawHtml } = await mammoth.convertToHtml({ arrayBuffer });
+          setDocHtml(DOMPurify.sanitize(rawHtml));
+          // Try to get filename from Content-Disposition header
+          const cd = docxRes.headers.get("content-disposition") ?? "";
+          const match = cd.match(/filename\*?=(?:UTF-8'')?["']?([^;"'\n]+)/i);
+          setDocFilename(match ? decodeURIComponent(match[1]) : "document.docx");
+        }
+
+        setLoadState("loaded");
+      } catch {
+        setLoadState("error");
+        setError("加载活动数据失败，请刷新重试");
+      }
+    };
+
+    loadExisting();
+  }, [campaignId, isNew, token]);
+
+  // ── Upload handler ────────────────────────────────────────────────
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setUploading(true);
+    // Reset input so same file can be re-selected if needed
+    e.target.value = "";
+
+    setLoadState("loading");
     setError("");
     try {
-      // Generate Word HTML preview via mammoth, then sanitize before render
       const arrayBuffer = await file.arrayBuffer();
       const { value: rawHtml } = await mammoth.convertToHtml({ arrayBuffer });
       setDocHtml(DOMPurify.sanitize(rawHtml));
+      setDocFilename(file.name);
 
-      // Upload to backend
       const res = await uploadDocument(file, employeeId);
       const data: UploadResponse = res.data;
       setSessionId(data.session_id);
       setFields(data.fields);
       setSections(data.sections);
       setParseErrors(data.parse_errors);
+      setLoadState("loaded");
     } catch {
-      setError("Upload failed. Please try again.");
-    } finally {
-      setUploading(false);
+      setError("上传失败，请重试");
+      setLoadState("empty");
     }
   };
 
+
+  // ── Field change (debounced) ──────────────────────────────────────
   const handleFieldChange = useCallback(
     (fieldName: string, value: string) => {
       setFields((prev) => ({
@@ -61,6 +122,7 @@ export default function ReviewPage() {
     [sessionId]
   );
 
+  // ── Confirm ───────────────────────────────────────────────────────
   const handleConfirm = async () => {
     if (!sessionId) return;
     setConfirming(true);
@@ -68,107 +130,266 @@ export default function ReviewPage() {
       await confirmParsed(sessionId);
       navigate(`/analysis/${sessionId}`);
     } catch {
-      setError("Confirm failed. Please try again.");
+      setError("确认失败，请重试");
     } finally {
       setConfirming(false);
     }
   };
 
+  const fieldEntries = Object.entries(fields);
+  const correctedCount = fieldEntries.filter(([, f]) => f.is_corrected).length;
+  const canConfirm = loadState === "loaded" && (isNew ? !!sessionId : true);
+
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-      {/* Header */}
-      <div className="bg-white border-b border-gray-200 px-6 py-3 flex items-center justify-between">
-        <button onClick={() => navigate("/tasks")} className="text-sm text-gray-500 hover:text-gray-700">
-          ← Back
-        </button>
-        <h1 className="text-sm font-semibold text-gray-800">
-          {isNew ? "New Campaign — Word Review" : `Campaign ${campaignId} — Review`}
-        </h1>
-        <button
-          onClick={handleConfirm}
-          disabled={!sessionId || confirming}
-          className="bg-green-600 hover:bg-green-700 disabled:bg-gray-300 text-white text-sm px-4 py-1.5 rounded-lg"
-        >
-          {confirming ? "Confirming…" : "Confirm & Save"}
-        </button>
-      </div>
+    <AppShell>
+      <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+        {/* ── Topbar ── */}
+        <div className="topbar">
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <button className="btn btn-ghost btn-sm" onClick={() => navigate("/tasks")} style={{ gap: 5 }}>
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M8 2.5L3.5 6.5 8 10.5" />
+              </svg>
+              返回
+            </button>
+            <div style={{ width: 1, height: 16, background: "var(--border-strong)" }} />
+            <span style={{ fontSize: 13.5, fontWeight: 500, color: "var(--text-primary)" }}>
+              {isNew ? "新建活动 — 文档校对" : `活动 ${campaignId} — 校对`}
+            </span>
+            {docFilename && (
+              <span className="badge badge-muted" style={{ fontFamily: "var(--font-mono)", fontSize: 11.5 }}>
+                {docFilename}
+              </span>
+            )}
+          </div>
 
-      {error && (
-        <div className="bg-red-50 text-red-700 text-sm px-6 py-2 border-b border-red-100">{error}</div>
-      )}
-
-      {/* Two-panel layout */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* Left: Word preview */}
-        <div className="w-1/2 border-r border-gray-200 overflow-y-auto p-6">
-          {!docHtml && !uploading && (
-            <label className="flex flex-col items-center justify-center h-64 border-2 border-dashed border-gray-300 rounded-xl cursor-pointer hover:border-blue-400 transition-colors">
-              <span className="text-gray-400 text-sm mb-2">Drop or click to upload .docx</span>
-              <input type="file" accept=".docx" className="hidden" onChange={handleFileSelect} />
-            </label>
-          )}
-          {uploading && <p className="text-gray-400 text-sm">Uploading and parsing…</p>}
-          {docHtml && (
-            <div
-              className="prose prose-sm max-w-none"
-              dangerouslySetInnerHTML={{ __html: docHtml }}
-            />
-          )}
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            {correctedCount > 0 && (
+              <span className="badge badge-amber">{correctedCount} 处已修改</span>
+            )}
+            {fieldEntries.length > 0 && (
+              <span style={{ fontSize: 12.5, color: "var(--text-muted)" }}>
+                {fieldEntries.length} 个字段
+              </span>
+            )}
+            {isNew && canConfirm && (
+              <button
+                className="btn btn-primary btn-sm"
+                onClick={handleConfirm}
+                disabled={confirming}
+                style={{ gap: 5 }}
+              >
+                {confirming ? (
+                  <><span className="spinner" style={{ width: 12, height: 12 }} />确认中</>
+                ) : "确认进入分析 →"}
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Right: Parsed fields editor */}
-        <div className="w-1/2 overflow-y-auto p-6">
-          {!sessionId ? (
-            <p className="text-gray-400 text-sm">Upload a document to see parsed fields.</p>
-          ) : (
-            <>
-              {parseErrors.length > 0 && (
-                <div className="mb-4 bg-yellow-50 border border-yellow-200 rounded-lg p-3">
-                  <p className="text-xs font-medium text-yellow-800 mb-1">Parse warnings:</p>
-                  {parseErrors.map((e) => (
-                    <p key={e.field} className="text-xs text-yellow-700">• {e.field}: {e.reason}</p>
-                  ))}
-                </div>
-              )}
+        {error && (
+          <div style={{
+            padding: "8px 20px", background: "#FEF2F2", borderBottom: "1px solid #FECACA",
+            fontSize: 13, color: "#DC2626", display: "flex", alignItems: "center", gap: 6,
+          }}>
+            <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+              <circle cx="6.5" cy="6.5" r="5.5" stroke="#DC2626" strokeWidth="1.2" />
+              <path d="M6.5 4v2.5M6.5 8.5v.3" stroke="#DC2626" strokeWidth="1.3" strokeLinecap="round" />
+            </svg>
+            {error}
+          </div>
+        )}
 
-              {Object.keys(sections).length > 0 && (
-                <div className="mb-4">
-                  <p className="text-xs text-gray-400 font-medium uppercase tracking-wide mb-2">Detected Sections</p>
-                  <div className="flex flex-wrap gap-2">
-                    {Object.entries(sections).map(([key, val]) => (
-                      <span key={key} className="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded-full">
-                        {key}: {val}
-                      </span>
+        {/* ── Two-panel body ── */}
+        <div style={{ flex: 1, display: "flex", overflow: "hidden" }}>
+
+          {/* Left: Word preview */}
+          <div style={{ width: "50%", borderRight: "1px solid var(--border)", overflowY: "auto", padding: "24px", display: "flex", flexDirection: "column", gap: 16 }}>
+            {loadState === "loading" && (
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flex: 1, gap: 12, minHeight: 200 }}>
+                <span className="spinner" style={{ width: 24, height: 24 }} />
+                <p style={{ fontSize: 13.5, color: "var(--text-muted)" }}>
+                  {isNew ? "解析文档中…" : "加载文档中…"}
+                </p>
+              </div>
+            )}
+
+            {loadState === "empty" && (
+              <label className="upload-zone" style={{ minHeight: 240 }}>
+                <div style={{
+                  width: 48, height: 48, borderRadius: 12, background: "var(--accent-light)",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  color: "var(--accent)", marginBottom: 14,
+                }}>
+                  <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4 14.5v1.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V14.5" />
+                    <path d="M7.5 9.5L11 6l3.5 3.5" />
+                    <line x1="11" y1="6" x2="11" y2="16" />
+                  </svg>
+                </div>
+                <p style={{ fontSize: 14, fontWeight: 500, color: "var(--text-primary)", margin: "0 0 4px" }}>
+                  上传 Word 文档
+                </p>
+                <p style={{ fontSize: 12.5, color: "var(--text-muted)", margin: 0 }}>
+                  点击或拖拽 .docx 文件至此处
+                </p>
+                <input type="file" accept=".docx" style={{ display: "none" }} onChange={handleFileSelect} />
+              </label>
+            )}
+
+            {loadState === "loaded" && docHtml && (
+              <>
+                {/* Re-upload bar */}
+                <div style={{
+                  display: "flex", alignItems: "center", justifyContent: "space-between",
+                  padding: "8px 12px", background: "var(--bg-subtle)",
+                  border: "1px solid var(--border)", borderRadius: 8,
+                  flexShrink: 0,
+                }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="var(--text-muted)" strokeWidth="1.4">
+                      <path d="M2 4h10M4 2l-2 2 2 2M10 10H2M12 8l-2 2 2 2" strokeLinecap="round" strokeLinejoin="round"/>
+                    </svg>
+                    <span style={{ fontSize: 12.5, color: "var(--text-secondary)", fontFamily: "var(--font-mono)" }}>
+                      {docFilename}
+                    </span>
+                  </div>
+                  <label style={{ cursor: "pointer" }}>
+                    <span className="btn btn-outline btn-sm" style={{ fontSize: 12 }}>
+                      更换文档
+                    </span>
+                    <input
+                      type="file"
+                      accept=".docx"
+                      style={{ display: "none" }}
+                      onChange={handleFileSelect}
+                    />
+                  </label>
+                </div>
+
+                <div className="doc-preview animate-fade-in" dangerouslySetInnerHTML={{ __html: docHtml }} />
+              </>
+            )}
+
+            {loadState === "error" && (
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, paddingTop: 40 }}>
+                <p style={{ fontSize: 13.5, color: "var(--text-muted)" }}>{error || "加载失败"}</p>
+                <label className="btn btn-outline btn-sm" style={{ cursor: "pointer" }}>
+                  重新上传文档
+                  <input type="file" accept=".docx" style={{ display: "none" }} onChange={handleFileSelect} />
+                </label>
+              </div>
+            )}
+          </div>
+
+          {/* Right: Fields editor */}
+          <div style={{ width: "50%", overflowY: "auto", padding: "24px", background: "var(--bg)" }}>
+            {loadState === "loading" && (
+              <div style={{ color: "var(--text-muted)", fontSize: 13.5 }}>加载字段中…</div>
+            )}
+
+            {loadState === "empty" && (
+              <div style={{ color: "var(--text-muted)", fontSize: 13.5, paddingTop: 16 }}>
+                上传文档后，系统将自动提取结构化字段
+              </div>
+            )}
+
+            {(loadState === "loaded" || loadState === "error") && fieldEntries.length === 0 && (
+              <p style={{ fontSize: 13.5, color: "var(--text-muted)" }}>
+                未提取到结构化字段，请检查文档格式
+              </p>
+            )}
+
+            {loadState === "loaded" && fieldEntries.length > 0 && (
+              <div className="animate-fade-in">
+                {parseErrors.length > 0 && (
+                  <div style={{
+                    marginBottom: 16, padding: "12px 14px",
+                    background: "#FEFCE8", border: "1px solid #FEF08A", borderRadius: 10, fontSize: 13,
+                  }}>
+                    <p style={{ fontWeight: 600, color: "#A16207", margin: "0 0 6px", fontSize: 12 }}>⚠ 解析警告</p>
+                    {parseErrors.map((e) => (
+                      <p key={e.field} style={{ color: "#92400E", margin: "2px 0", fontSize: 12 }}>
+                        · {e.field}: {e.reason}
+                      </p>
                     ))}
                   </div>
-                </div>
-              )}
+                )}
 
-              {Object.keys(fields).length === 0 ? (
-                <p className="text-sm text-gray-400">No structured fields extracted. You can add fields manually below.</p>
-              ) : (
-                <div className="space-y-3">
-                  {Object.entries(fields).map(([name, field]) => (
-                    <div key={name} className="bg-white border border-gray-200 rounded-lg p-3">
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-xs font-medium text-gray-700">{name}</span>
-                        <span className={`text-xs px-1.5 py-0.5 rounded ${field.is_corrected ? "bg-yellow-100 text-yellow-700" : "bg-gray-100 text-gray-500"}`}>
-                          {field.field_type}
+                {Object.keys(sections).length > 0 && (
+                  <div style={{ marginBottom: 18 }}>
+                    <p className="label-xs" style={{ marginBottom: 8 }}>识别分区</p>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                      {Object.entries(sections).map(([key, val]) => (
+                        <span key={key} className="badge badge-muted" style={{ fontFamily: "var(--font-mono)", fontSize: 11.5 }}>
+                          {key} · {val}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div style={{ marginBottom: 10, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                  <p className="label-xs">字段列表</p>
+                  {correctedCount > 0 && (
+                    <span style={{ fontSize: 12, color: "var(--amber-600)" }}>{correctedCount} 处待保存</span>
+                  )}
+                </div>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {fieldEntries.map(([name, field], i) => (
+                    <div
+                      key={name}
+                      className={`card animate-fade-up stagger-${Math.min(i + 1, 5)}`}
+                      style={{
+                        padding: "12px 14px",
+                        border: field.is_corrected ? "1px solid #FDE68A" : "1px solid var(--border)",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 7 }}>
+                        <span style={{ fontSize: 12.5, fontWeight: 500, color: "var(--text-secondary)", fontFamily: "var(--font-mono)" }}>
+                          {name}
+                        </span>
+                        <span style={{
+                          fontSize: 11, padding: "2px 7px", borderRadius: 99,
+                          background: field.is_corrected ? "#FEF9C3" : "var(--bg-subtle)",
+                          color: field.is_corrected ? "#A16207" : "var(--text-muted)",
+                        }}>
+                          {field.is_corrected ? "已修改" : (FIELD_TYPE_LABEL[field.field_type] ?? field.field_type)}
                         </span>
                       </div>
                       <input
+                        className="input input-sm"
+                        style={{ background: "var(--bg)" }}
                         value={String(field.confirmed_value ?? "")}
                         onChange={(e) => handleFieldChange(name, e.target.value)}
-                        className="w-full text-sm border-0 bg-gray-50 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-blue-400"
+                        placeholder="（空）"
+                        disabled={!isNew}  // existing campaigns are read-only until re-uploaded
                       />
                     </div>
                   ))}
                 </div>
-              )}
-            </>
-          )}
+
+                {/* For existing (read-only) campaigns, prompt to re-upload to edit */}
+                {!isNew && (
+                  <div style={{
+                    marginTop: 20, padding: "12px 14px",
+                    background: "var(--bg-subtle)", border: "1px solid var(--border)",
+                    borderRadius: 10, fontSize: 13, color: "var(--text-secondary)",
+                    display: "flex", alignItems: "center", gap: 10,
+                  }}>
+                    <svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="var(--text-muted)" strokeWidth="1.4">
+                      <circle cx="7.5" cy="7.5" r="6" />
+                      <path d="M7.5 5v3.5M7.5 10v.3" strokeLinecap="round" />
+                    </svg>
+                    查看模式。如需修改字段，请更换文档重新上传。
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+    </AppShell>
   );
 }

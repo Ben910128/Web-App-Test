@@ -1,24 +1,88 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import AppShell from "../components/AppShell";
 import { listCampaigns } from "../api/tasks";
 import { useAuthStore } from "../store/authStore";
 import type { Campaign } from "../types";
 
-const STAGE_LABELS: Record<string, string> = {
-  parsing: "Parsing",
-  reviewing: "Reviewing",
-  analysis: "Analysis",
-  structure: "Structure",
-  done: "Done",
+const STAGE_CONFIG: Record<string, { label: string; badge: string; icon: string }> = {
+  parsing:   { label: "解析中",  badge: "badge-amber",  icon: "⟳" },
+  reviewing: { label: "校对中",  badge: "badge-blue",   icon: "✎" },
+  analysis:  { label: "分析中",  badge: "badge-muted",  icon: "◎" },
+  structure: { label: "结构化",  badge: "badge-blue",   icon: "⊞" },
+  done:      { label: "已完成",  badge: "badge-green",  icon: "✓" },
 };
 
-const STAGE_COLORS: Record<string, string> = {
-  parsing: "bg-yellow-100 text-yellow-800",
-  reviewing: "bg-blue-100 text-blue-800",
-  analysis: "bg-purple-100 text-purple-800",
-  structure: "bg-indigo-100 text-indigo-800",
-  done: "bg-green-100 text-green-800",
-};
+function EmptyState({ onNew }: { onNew: () => void }) {
+  return (
+    <div className="animate-fade-up" style={{
+      display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+      flex: 1, padding: "80px 24px", textAlign: "center",
+    }}>
+      <div style={{
+        width: 64, height: 64, borderRadius: 16,
+        background: "var(--amber-100)", color: "var(--amber-600)",
+        display: "flex", alignItems: "center", justifyContent: "center",
+        marginBottom: 20,
+      }}>
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+          <line x1="12" y1="18" x2="12" y2="12"/>
+          <line x1="9" y1="15" x2="15" y2="15"/>
+        </svg>
+      </div>
+      <h3 style={{ fontFamily: "var(--font-display)", fontSize: 22, fontWeight: 400, color: "var(--sand-800)", margin: "0 0 8px" }}>
+        暂无活动
+      </h3>
+      <p style={{ fontSize: 14, color: "var(--text-secondary)", margin: "0 0 24px", maxWidth: 300 }}>
+        上传 Word 需求文档，开始生成活动分析框架
+      </p>
+      <button className="btn btn-primary btn-lg" onClick={onNew}>
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+          <path d="M7 1.5v11M1.5 7h11"/>
+        </svg>
+        上传文档
+      </button>
+    </div>
+  );
+}
+
+function CampaignCard({ campaign, onClick }: { campaign: Campaign; onClick: () => void }) {
+  const cfg = STAGE_CONFIG[campaign.stage] ?? { label: campaign.stage, badge: "badge-muted", icon: "·" };
+  const date = new Date(campaign.created_at);
+  const dateStr = date.toLocaleDateString("zh-CN", { month: "short", day: "numeric" });
+  const timeStr = date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+
+  return (
+    <div
+      className="card card-interactive animate-fade-up"
+      onClick={onClick}
+      style={{ padding: "16px 20px", display: "flex", alignItems: "center", gap: 16 }}
+    >
+      <div style={{
+        width: 40, height: 40, borderRadius: 10, flexShrink: 0,
+        background: "var(--bg-subtle)",
+        display: "flex", alignItems: "center", justifyContent: "center",
+        color: "var(--accent)", fontSize: 18, fontFamily: "var(--font-display)",
+      }}>
+        {cfg.icon}
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontWeight: 500, color: "var(--text-primary)", fontSize: 14, marginBottom: 2 }}>
+          {campaign.campaign_id}
+        </div>
+        <div style={{ fontSize: 12.5, color: "var(--text-muted)" }}>
+          {dateStr} · {timeStr}
+        </div>
+      </div>
+      <span className={`badge ${cfg.badge}`}>{cfg.label}</span>
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="var(--text-muted)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+        <path d="M5 3l4 4-4 4"/>
+      </svg>
+    </div>
+  );
+}
 
 export default function TaskListPage() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
@@ -29,56 +93,60 @@ export default function TaskListPage() {
   useEffect(() => {
     if (!employeeId) { navigate("/"); return; }
     listCampaigns(employeeId)
-      .then((res) => setCampaigns(res.data))
+      .then((r) => setCampaigns(r.data))
       .catch(() => setCampaigns([]))
       .finally(() => setLoading(false));
   }, [employeeId, navigate]);
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      <div className="max-w-4xl mx-auto">
-        <div className="flex items-center justify-between mb-6">
-          <h1 className="text-xl font-bold text-gray-800">My Campaigns</h1>
-          <button
-            onClick={() => navigate("/review/new")}
-            className="bg-blue-600 hover:bg-blue-700 text-white text-sm px-4 py-2 rounded-lg"
-          >
-            + New Campaign
+    <AppShell>
+      <div style={{ flex: 1, overflowY: "auto", display: "flex", flexDirection: "column" }}>
+        {/* Page header */}
+        <div style={{
+          padding: "28px 32px 20px",
+          borderBottom: "1px solid var(--border)",
+          background: "var(--bg-elevated)",
+          display: "flex", alignItems: "flex-end", justifyContent: "space-between",
+        }}>
+          <div>
+            <h1 style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 400, color: "var(--sand-800)", margin: "0 0 4px" }}>
+              活动列表
+            </h1>
+            <p style={{ fontSize: 13.5, color: "var(--text-secondary)", margin: 0 }}>
+              {loading ? "加载中…" : `共 ${campaigns.length} 个活动`}
+            </p>
+          </div>
+          <button className="btn btn-primary" onClick={() => navigate("/review/new")}>
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M6 1v10M1 6h10"/>
+            </svg>
+            新建活动
           </button>
         </div>
 
-        {loading ? (
-          <p className="text-gray-400 text-sm">Loading…</p>
-        ) : campaigns.length === 0 ? (
-          <div className="bg-white rounded-xl border border-dashed border-gray-300 p-12 text-center">
-            <p className="text-gray-500 text-sm">No campaigns yet.</p>
-            <button
-              onClick={() => navigate("/review/new")}
-              className="mt-4 text-blue-600 text-sm underline"
-            >
-              Upload your first Word document
-            </button>
-          </div>
-        ) : (
-          <div className="grid gap-4">
-            {campaigns.map((c) => (
-              <div
-                key={c.campaign_id}
-                className="bg-white rounded-xl shadow-sm border border-gray-100 p-5 flex items-center justify-between hover:shadow-md transition-shadow cursor-pointer"
-                onClick={() => navigate(`/review/${c.campaign_id}`)}
-              >
-                <div>
-                  <p className="font-medium text-gray-800">{c.campaign_id}</p>
-                  <p className="text-xs text-gray-400 mt-1">{new Date(c.created_at).toLocaleDateString()}</p>
+        {/* Content */}
+        <div style={{ flex: 1, padding: "24px 32px", display: "flex", flexDirection: "column" }}>
+          {loading ? (
+            <div style={{ display: "flex", gap: 10, alignItems: "center", color: "var(--text-muted)", paddingTop: 40 }}>
+              <span className="spinner" />
+              <span style={{ fontSize: 14 }}>加载活动列表…</span>
+            </div>
+          ) : campaigns.length === 0 ? (
+            <EmptyState onNew={() => navigate("/review/new")} />
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, maxWidth: 680 }}>
+              {campaigns.map((c, i) => (
+                <div key={c.campaign_id} className={`stagger-${Math.min(i + 1, 5)}`}>
+                  <CampaignCard
+                    campaign={c}
+                    onClick={() => navigate(`/review/${c.campaign_id}`)}
+                  />
                 </div>
-                <span className={`text-xs px-2 py-1 rounded-full font-medium ${STAGE_COLORS[c.stage] ?? "bg-gray-100 text-gray-600"}`}>
-                  {STAGE_LABELS[c.stage] ?? c.stage}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
+              ))}
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </AppShell>
   );
 }

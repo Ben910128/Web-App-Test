@@ -13,3 +13,9 @@ export const updateField = (sessionId: string, fieldName: string, value: unknown
 
 export const confirmParsed = (sessionId: string) =>
   client.post(`/api/documents/sessions/${sessionId}/confirm`);
+
+export const getCampaignParsed = (campaignId: string) =>
+  client.get<UploadResponse>(`/api/documents/campaigns/${campaignId}/parsed`);
+
+export const getCampaignDocxUrl = (campaignId: string) =>
+  `${client.defaults.baseURL}/api/documents/campaigns/${campaignId}/docx`;
