@@ -19,3 +19,8 @@ export const searchTables = (q: string) =>
 
 export const freeChat = (sessionId: string, message: string) =>
   client.post<{ reply: string }>(`/api/llm/sessions/${sessionId}/chat`, { message });
+
+export const getSessionDraft = (sessionId: string) =>
+  client.get<{ fields: Record<string, any>; sections_summary: Record<string, string>; filename: string }>(
+    `/api/llm/sessions/${sessionId}/draft`
+  );

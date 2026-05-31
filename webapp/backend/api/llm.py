@@ -36,6 +36,21 @@ class SuggestTablesRequest(BaseModel):
     confirmed_tables: list[str] = []
 
 
+@router.get("/sessions/{session_id}/draft")
+def get_session_draft(
+    session_id: str,
+    employee_id: str = Depends(get_current_employee_id),
+):
+    """Return the parsed fields draft for the analysis left panel."""
+    session = _get_owned_session(session_id, employee_id)
+    draft = session.get("draft", {})
+    return {
+        "fields": draft.get("fields", {}),
+        "sections_summary": draft.get("sections_summary", {}),
+        "filename": draft.get("filename", ""),
+    }
+
+
 @router.post("/sessions/{session_id}/summarize")
 def summarize_logic(
     session_id: str,
